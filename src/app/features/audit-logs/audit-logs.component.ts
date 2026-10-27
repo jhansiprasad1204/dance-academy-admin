@@ -361,3 +361,4 @@ export class AuditLogsComponent implements OnInit {
     return 'action-default';
   }
 }
+
