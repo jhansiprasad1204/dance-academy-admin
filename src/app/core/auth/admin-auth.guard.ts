@@ -1,37 +1,31 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, Router, CanActivateChildFn } from '@angular/router';
+import { map } from 'rxjs';
 import { AdminAuthService } from './admin-auth.service';
 
-export const adminAuthGuard: CanActivateFn = (route, state) => {
-  const authService = inject(AdminAuthService);
+export const adminAuthGuard: CanActivateFn = (_, state) => {
+  const auth = inject(AdminAuthService);
   const router = inject(Router);
-
-  if (authService.isAuthenticated() || authService.getToken()) {
-    return true;
-  }
-
-  return router.createUrlTree(['/login'], {
-    queryParams: { returnUrl: state.url }
-  });
+  return auth.restoreSession().pipe(
+    map(valid => valid || router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } }))
+  );
 };
 
-export const superAdminGuard: CanActivateFn = () => {
-  const authService = inject(AdminAuthService);
+export const staffRoleGuard: CanActivateChildFn = route => {
+  const auth = inject(AdminAuthService);
   const router = inject(Router);
-
-  if (authService.isSuperAdmin()) {
-    return true;
+  if (!auth.currentUser() || !auth.getToken()) return router.parseUrl('/login');
+  const home = auth.isAcademyAdmin() ? '/dashboard' : '/my-classes';
+  switch (route.routeConfig?.path) {
+    case 'my-classes':
+    case 'my-sessions':
+      return auth.isInstructor() || router.parseUrl(home);
+    case 'attendance-marking':
+      return auth.isAcademyAdmin() || auth.isInstructor() || router.parseUrl('/login');
+    case 'users-admin':
+    case 'audit-logs':
+      return auth.isSuperAdmin() || router.parseUrl(home);
+    default:
+      return auth.isAcademyAdmin() || router.parseUrl(home);
   }
-  return router.createUrlTree(['/dashboard']);
 };
-
-export const academyAdminGuard: CanActivateFn = () => {
-  const authService = inject(AdminAuthService);
-  const router = inject(Router);
-
-  if (authService.isAcademyAdmin()) {
-    return true;
-  }
-  return router.createUrlTree(['/dashboard']);
-};
-

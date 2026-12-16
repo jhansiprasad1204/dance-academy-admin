@@ -1,5 +1,6 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { academyInstant, IST } from '../../core/academy-clock';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { CommonModule, formatDate } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
 import { EventAdminItem } from '../../core/models/admin.models';
@@ -39,7 +40,7 @@ import { EventAdminItem } from '../../core/models/admin.models';
           <div class="meta-box">
             <div class="meta-row">
               <span>Dates:</span>
-              <strong>{{ ev.startAt | date:'mediumDate' }} – {{ ev.endAt | date:'mediumDate' }}</strong>
+              <strong>{{ ev.startAt | date:'dd MMM yyyy, h:mm a':'+0530' }} – {{ ev.endAt | date:'dd MMM yyyy, h:mm a':'+0530' }} IST</strong>
             </div>
             <div class="meta-row">
               <span>Seating Capacity:</span>
@@ -60,7 +61,7 @@ import { EventAdminItem } from '../../core/models/admin.models';
           <form [formGroup]="eventForm" (ngSubmit)="onSaveEvent()" class="modal-form">
             <div class="form-group">
               <label for="title">Event Title *</label>
-              <input id="title" type="text" formControlName="title" placeholder="e.g. Annual Margazhi Classical Dance Mahotsav 2026" />
+              <input id="title" type="text" formControlName="title" placeholder="e.g. Annual Margazhi Classical Dance Mahotsav" />
             </div>
 
             <div class="form-group">
@@ -70,11 +71,11 @@ import { EventAdminItem } from '../../core/models/admin.models';
 
             <div class="form-row">
               <div class="form-group">
-                <label for="startAt">Start Date & Time *</label>
+                <label for="startAt">Start Date & Time (IST) *</label>
                 <input id="startAt" type="datetime-local" formControlName="startAt" />
               </div>
               <div class="form-group">
-                <label for="endAt">End Date & Time *</label>
+                <label for="endAt">End Date & Time (IST) *</label>
                 <input id="endAt" type="datetime-local" formControlName="endAt" />
               </div>
             </div>
@@ -85,7 +86,7 @@ import { EventAdminItem } from '../../core/models/admin.models';
                 <input id="capacity" type="number" formControlName="capacity" />
               </div>
               <div class="form-group">
-                <label for="regDeadline">Registration Deadline</label>
+                <label for="regDeadline">Registration Deadline (IST)</label>
                 <input id="regDeadline" type="datetime-local" formControlName="registrationDeadline" />
               </div>
             </div>
@@ -95,6 +96,7 @@ import { EventAdminItem } from '../../core/models/admin.models';
               <textarea id="description" rows="3" formControlName="description"></textarea>
             </div>
 
+            <p role="alert" *ngIf="eventForm.hasError('interval')">The event must end after it starts. Registration must close by the end.</p>
             <div class="modal-actions">
               <button type="submit" class="btn btn-primary" [disabled]="eventForm.invalid">
                 Publish Event
@@ -128,6 +130,7 @@ import { EventAdminItem } from '../../core/models/admin.models';
 })
 export class EventsAdminComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private readonly cdr = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
 
   events: EventAdminItem[] = [];
@@ -137,20 +140,27 @@ export class EventsAdminComponent implements OnInit {
   eventForm: FormGroup = this.fb.group({
     title: ['', [Validators.required]],
     venue: ['', [Validators.required]],
-    startAt: ['2026-12-18T18:00', [Validators.required]],
-    endAt: ['2026-12-22T21:30', [Validators.required]],
+    startAt: ['', [Validators.required]],
+    endAt: ['', [Validators.required]],
     capacity: [350, [Validators.required, Validators.min(1)]],
-    registrationDeadline: ['2026-12-05T23:59'],
+    registrationDeadline: [''],
     description: ['', [Validators.required]]
   });
 
   ngOnInit(): void {
     this.adminApi.getEvents().subscribe({
-      next: (data) => this.events = data
+      next: (data) => { this.events = data; this.cdr.markForCheck(); }
     });
   }
 
   openAddModal(): void {
+    const hour = 3600000;
+    const start = Math.ceil((Date.now() + 60000) / hour) * hour;
+    const input = (timestamp: number) => formatDate(timestamp, "yyyy-MM-dd'T'HH:mm", 'en-US', IST);
+    this.eventForm.reset({
+      title: '', venue: '', description: '', capacity: 350,
+      startAt: input(start), endAt: input(start + 2 * hour), registrationDeadline: ''
+    });
     this.showAddModal = true;
   }
 
@@ -161,14 +171,25 @@ export class EventsAdminComponent implements OnInit {
   onSaveEvent(): void {
     if (this.eventForm.invalid) return;
 
-    this.adminApi.createEvent(this.eventForm.value).subscribe({
+    const value = this.eventForm.value;
+    if (value.endAt <= value.startAt || value.registrationDeadline > value.endAt) {
+      this.eventForm.setErrors({ interval: true });
+      return;
+    }
+    this.adminApi.createEvent({
+      ...value,
+      startAt: academyInstant(value.startAt),
+      endAt: academyInstant(value.endAt),
+      registrationDeadline: value.registrationDeadline ? academyInstant(value.registrationDeadline) : undefined,
+      publicationStatus: 'PUBLISHED'
+    }).subscribe({
       next: (created) => {
+        this.cdr.markForCheck();
         this.events = [created, ...this.events];
         this.notification = `Event "${created.title}" published successfully.`;
         this.closeAddModal();
-        setTimeout(() => this.notification = '', 4000);
+        setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);
       }
     });
   }
 }
-

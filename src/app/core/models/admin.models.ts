@@ -23,14 +23,12 @@ export interface AdminAuthResponse {
 }
 
 export interface AdminDashboardMetrics {
-  totalActiveStudents: number;
+  activeStudents: number;
   totalInstructors: number;
-  totalActiveBatches: number;
-  todaySessionsCount: number;
-  pendingEnquiriesCount: number;
-  pendingReviewsCount: number;
-  monthlyRevenueEstimate: number;
-  recentEnrollmentsCount: number;
+  totalClasses: number;
+  sessionsToday: number;
+  pendingEnquiries: number;
+  pendingReviews: number;
 }
 
 export interface StudentAdminItem {
@@ -228,6 +226,12 @@ export interface ProvisionUserRequest {
 }
 
 // Module 15
+export interface AttendanceFilter {
+  startDate?: string;
+  endDate?: string;
+  style?: string;
+}
+
 export interface AttendanceReportSummary {
   totalRecords: number;
   presentCount: number;
@@ -235,6 +239,7 @@ export interface AttendanceReportSummary {
   lateCount: number;
   excusedCount: number;
   complianceRate: number;
+  styleBreakdown: { name: string; batches: number; students: number; sessions: number; rate: number }[];
 }
 
 // Module 16
@@ -249,4 +254,3 @@ export interface AuditLogAdminItem {
   detailsJson?: string;
   createdAt: string;
 }
-

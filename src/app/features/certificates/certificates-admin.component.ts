@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -157,6 +157,7 @@ import { CertificateAdminItem, StudentAdminItem, DanceStyleAdminItem, IssueCerti
 })
 export class CertificatesAdminComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private readonly cdr = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
 
   certificates: CertificateAdminItem[] = [];
@@ -180,13 +181,13 @@ export class CertificatesAdminComponent implements OnInit {
 
   loadData(): void {
     this.adminApi.getCertificates().subscribe({
-      next: (data) => this.certificates = data
+      next: (data) => { this.certificates = data; this.cdr.markForCheck(); }
     });
     this.adminApi.getStudents().subscribe({
-      next: (s) => this.students = s
+      next: (s) => { this.students = s; this.cdr.markForCheck(); }
     });
     this.adminApi.getDanceStyles().subscribe({
-      next: (ds) => this.danceStyles = ds
+      next: (ds) => { this.danceStyles = ds; this.cdr.markForCheck(); }
     });
   }
 
@@ -208,19 +209,20 @@ export class CertificatesAdminComponent implements OnInit {
       danceStyleId: val.danceStyleId,
       title: val.title,
       issuerName: val.issuerName,
-      fileKey: `certificates/STU-${val.studentId}/diploma.pdf`,
-      issueDate: '2026-10-27'
+      fileKey: `certificates/STU-${val.studentId}/diploma.pdf`
     };
 
     this.adminApi.issueCertificate(req).subscribe({
       next: (created) => {
+        this.cdr.markForCheck();
         this.issuing = false;
         this.certificates = [created, ...this.certificates];
         this.notification = `Certificate ${created.certificateNumber} successfully issued.`;
         this.closeIssueModal();
-        setTimeout(() => this.notification = '', 4000);
+        setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);
       },
       error: () => {
+        this.cdr.markForCheck();
         this.issuing = false;
       }
     });
@@ -233,9 +235,8 @@ export class CertificatesAdminComponent implements OnInit {
       next: () => {
         cert.status = 'REVOKED';
         this.notification = `Certificate ${cert.certificateNumber} has been revoked.`;
-        setTimeout(() => this.notification = '', 4000);
+        setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);
       }
     });
   }
 }
-

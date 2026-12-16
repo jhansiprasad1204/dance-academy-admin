@@ -45,7 +45,7 @@ import { EnquiryAdminItem } from '../../core/models/admin.models';
                   <div class="style-text">{{ enq.preferredStyle }}</div>
                 </td>
                 <td class="cell-msg">{{ enq.message }}</td>
-                <td>{{ enq.createdAt | date:'mediumDate' }}</td>
+                <td>{{ enq.createdAt | date:'mediumDate':'+0530' }}</td>
                 <td>
                   <select
                     [ngModel]="enq.status"
@@ -118,4 +118,3 @@ export class EnquiriesDeskComponent implements OnInit {
     });
   }
 }
-

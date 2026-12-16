@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { academyDate } from '../../core/academy-clock';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -113,11 +114,11 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
 
             <div class="form-row">
               <div class="form-group">
-                <label for="startTime">Session Start Time *</label>
+                <label for="startTime">Session Start Time (IST) *</label>
                 <input id="startTime" type="time" formControlName="startTime" />
               </div>
               <div class="form-group">
-                <label for="endTime">Session End Time *</label>
+                <label for="endTime">Session End Time (IST) *</label>
                 <input id="endTime" type="time" formControlName="endTime" />
               </div>
             </div>
@@ -127,6 +128,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
               <input id="venue" type="text" formControlName="venue" placeholder="e.g. Studio A - Nataraja Hall" />
             </div>
 
+            <p role="alert" *ngIf="bulkForm.hasError('interval')">Check the date range and make sure the end time follows the start time.</p>
             <div class="modal-actions">
               <button type="submit" class="btn btn-primary" [disabled]="bulkForm.invalid || generating">
                 <span *ngIf="!generating">⚡ Generate Schedule</span>
@@ -167,6 +169,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
 })
 export class TimetableSessionsComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private readonly cdr = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
 
   sessions: ClassSessionAdminItem[] = [];
@@ -179,8 +182,8 @@ export class TimetableSessionsComponent implements OnInit {
 
   bulkForm: FormGroup = this.fb.group({
     classId: [null, [Validators.required]],
-    startDate: ['2026-11-01', [Validators.required]],
-    endDate: ['2026-12-31', [Validators.required]],
+    startDate: [academyDate(), [Validators.required]],
+    endDate: [academyDate(28), [Validators.required]],
     startTime: ['06:30', [Validators.required]],
     endTime: ['08:00', [Validators.required]],
     venue: ['Studio A - Nataraja Hall']
@@ -193,6 +196,7 @@ export class TimetableSessionsComponent implements OnInit {
   loadData(): void {
     this.adminApi.getSessions().subscribe({
       next: (data) => {
+        this.cdr.markForCheck();
         this.sessions = data;
         this.filteredSessions = data;
       }
@@ -200,6 +204,7 @@ export class TimetableSessionsComponent implements OnInit {
 
     this.adminApi.getBatches().subscribe({
       next: (b) => {
+        this.cdr.markForCheck();
         this.batches = b;
       }
     });
@@ -215,6 +220,8 @@ export class TimetableSessionsComponent implements OnInit {
   }
 
   openBulkModal(): void {
+    const now = Date.now();
+    this.bulkForm.patchValue({ startDate: academyDate(0, now), endDate: academyDate(28, now) });
     this.showBulkModal = true;
   }
 
@@ -225,8 +232,12 @@ export class TimetableSessionsComponent implements OnInit {
   onBulkGenerate(): void {
     if (this.bulkForm.invalid) return;
 
-    this.generating = true;
     const val = this.bulkForm.value;
+    if (val.startDate > val.endDate || val.startTime >= val.endTime) {
+      this.bulkForm.setErrors({ interval: true });
+      return;
+    }
+    this.generating = true;
     const req: BulkGenerateSessionsRequest = {
       classId: val.classId,
       startDate: val.startDate,
@@ -239,17 +250,18 @@ export class TimetableSessionsComponent implements OnInit {
 
     this.adminApi.bulkGenerateSessions(req).subscribe({
       next: (generated) => {
+        this.cdr.markForCheck();
         this.generating = false;
         this.sessions = [...generated, ...this.sessions];
         this.filteredSessions = this.sessions;
         this.notification = `Successfully generated ${generated.length} recurring class sessions.`;
         this.closeBulkModal();
-        setTimeout(() => this.notification = '', 4000);
+        setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);
       },
       error: () => {
+        this.cdr.markForCheck();
         this.generating = false;
       }
     });
   }
 }
-

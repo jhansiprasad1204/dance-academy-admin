@@ -66,8 +66,8 @@ import { AuditLogAdminItem } from '../../core/models/admin.models';
               <ng-container *ngFor="let log of filteredLogs">
                 <tr>
                   <td class="log-time">
-                    <span class="date">{{ log.createdAt | date:'mediumDate' }}</span>
-                    <span class="time">{{ log.createdAt | date:'HH:mm:ss' }}</span>
+                    <span class="date">{{ log.createdAt | date:'mediumDate':'+0530' }}</span>
+                    <span class="time">{{ log.createdAt | date:'HH:mm:ss':'+0530' }} IST</span>
                   </td>
                   <td>
                     <span class="actor-email">{{ log.actorEmail || 'system.internal' }}</span>
@@ -361,4 +361,3 @@ export class AuditLogsComponent implements OnInit {
     return 'action-default';
   }
 }
-

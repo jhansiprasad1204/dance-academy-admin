@@ -1,3 +1,4 @@
+import { AcademyClock } from '../core/academy-clock';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -40,7 +41,7 @@ import { AdminAuthService } from '../core/auth/admin-auth.service';
         </div>
 
         <nav class="sidebar-nav">
-          <a routerLink="/dashboard" routerLinkActive="active" (click)="closeOnMobile()">
+          <a *ngIf="isAcademyAdmin" routerLink="/dashboard" routerLinkActive="active" (click)="closeOnMobile()">
             <span class="icon">📊</span>
             <span>Dashboard</span>
           </a>
@@ -141,7 +142,7 @@ import { AdminAuthService } from '../core/auth/admin-auth.service';
               <span>M15: Attendance Reports (CSV)</span>
             </a>
 
-            <a routerLink="/audit-logs" routerLinkActive="active" (click)="closeOnMobile()">
+            <a *ngIf="isSuperAdmin" routerLink="/audit-logs" routerLinkActive="active" (click)="closeOnMobile()">
               <span class="icon">🔍</span>
               <span>M16: System Audit Logs</span>
             </a>
@@ -167,7 +168,9 @@ import { AdminAuthService } from '../core/auth/admin-auth.service';
 
           <div class="topbar-status">
             <span class="system-status-indicator"></span>
-            <span class="system-title">Classical Dance Academy ERP Console</span>
+            <div class="academy-identity"><span class="system-title">Classical Dance Academy ERP Console</span>
+              <time class="academy-time">{{ clock.display() }}</time>
+            </div>
           </div>
 
           <div class="topbar-actions">
@@ -191,6 +194,12 @@ import { AdminAuthService } from '../core/auth/admin-auth.service';
     </div>
   `,
   styles: [`
+    .academy-time { display: block; font-size: .78rem; font-variant-numeric: tabular-nums; color: #65534b; white-space: nowrap; }
+    @media (max-width: 760px) {
+      .academy-identity > span, .topbar-welcome .role-chip, .topbar-actions a { display: none; }
+      .academy-time { font-size: .72rem; }
+    }
+
     .admin-shell {
       display: flex;
       min-height: 100vh;
@@ -487,6 +496,7 @@ import { AdminAuthService } from '../core/auth/admin-auth.service';
   `]
 })
 export class AdminLayoutComponent {
+  readonly clock = inject(AcademyClock);
   private authService = inject(AdminAuthService);
 
   sidebarOpen = false;
@@ -535,4 +545,3 @@ export class AdminLayoutComponent {
     this.authService.logout();
   }
 }
-

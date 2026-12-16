@@ -13,16 +13,17 @@
 | **`ROLE_SUPER_ADMIN`** | `:4202` (All Modules) | Full ERP Access, User & Role Provisioning (M14), Audit Log Inspection (M16), Financial Reports |
 | **`ROLE_ACADEMY_ADMIN`** | `:4202` (M1–M13, M15) | Students & Batches Management, Admissions Desk, CMS & Moderation, Attendance Reports |
 | **`ROLE_INSTRUCTOR`** | `:4202` (Faculty Desk) | My Classes, Teaching Schedule, Attendance Roll Sheets Marking |
-| **`ROLE_STUDENT`** | `:4201` Only | **Blocked on `:4202`** with redirect guidance to the dedicated Shishya Portal |
+| **`ROLE_STUDENT`** | `:4201` Only | **Blocked on `:4202`** |
 
 ---
 
 ## Implemented Modules (Day 11)
 
-- **Authentication & Role Switcher:**
+- **Authentication:**
   - Stateless JWT authentication via `POST /api/v1/auth/login`
-  - Strict role gating rejecting non-admin/faculty accounts
-  - One-click Viva evaluation demo credential autofill for Super Admin, Academy Admin, and Instructor
+  - All portal API calls use POST, including session verification, lists, updates, removals and report downloads. See the admin POST API section of the backend README for paths and payloads.
+  - Administrator and instructor access controls
+  - Tab-scoped sessions, server-verified roles on reload and a single shared refresh on concurrent 401 responses
 - **Shell Layout (`AdminLayoutComponent`):**
   - Collapsible responsive sidebar with dynamic navigation links tailored to the user's role
   - Topbar displaying active role badge, user initials avatar, and links to public (`:4200`) and student (`:4201`) frontends
@@ -63,4 +64,3 @@ Visit [http://localhost:4202](http://localhost:4202).
 | `admin@academy.local` | `Admin@123` | `ROLE_SUPER_ADMIN` |
 | `staff@academy.local` | `Admin@123` | `ROLE_ACADEMY_ADMIN` |
 | `guru.ananya@academy.local` | `Instructor@123` | `ROLE_INSTRUCTOR` |
-

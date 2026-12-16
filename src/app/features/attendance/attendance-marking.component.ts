@@ -1,6 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AdminAuthService } from '../../core/auth/admin-auth.service';
 import { AdminApiService } from '../../core/services/admin-api.service';
 import { ClassSessionAdminItem, SessionRosterStudent, BulkMarkAttendanceRequest } from '../../core/models/admin.models';
 
@@ -230,6 +231,8 @@ import { ClassSessionAdminItem, SessionRosterStudent, BulkMarkAttendanceRequest 
   `]
 })
 export class AttendanceMarkingComponent implements OnInit {
+  private auth = inject(AdminAuthService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
 
   scheduledSessions: ClassSessionAdminItem[] = [];
@@ -240,8 +243,10 @@ export class AttendanceMarkingComponent implements OnInit {
   notification = '';
 
   ngOnInit(): void {
-    this.adminApi.getSessions().subscribe({
+    const sessions = this.auth.isAcademyAdmin() ? this.adminApi.getSessions() : this.adminApi.getMySessions();
+    sessions.subscribe({
       next: (sessions) => {
+        this.changeDetector.markForCheck();
         this.scheduledSessions = sessions;
         if (sessions.length > 0) {
           this.selectedSessionId = sessions[0].id;
@@ -256,6 +261,7 @@ export class AttendanceMarkingComponent implements OnInit {
 
     this.adminApi.getSessionRoster(this.selectedSessionId).subscribe({
       next: (data) => {
+        this.changeDetector.markForCheck();
         this.activeSession = data.session;
         this.roster = data.roster;
       }
@@ -286,14 +292,15 @@ export class AttendanceMarkingComponent implements OnInit {
 
     this.adminApi.bulkMarkAttendance(this.selectedSessionId, req).subscribe({
       next: () => {
+        this.changeDetector.markForCheck();
         this.saving = false;
         this.notification = `Attendance successfully recorded for ${this.roster.length} students. Duplicate records prevented via upsert.`;
         setTimeout(() => this.notification = '', 4000);
       },
       error: () => {
+        this.changeDetector.markForCheck();
         this.saving = false;
       }
     });
   }
 }
-

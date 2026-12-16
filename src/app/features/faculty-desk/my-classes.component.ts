@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -206,6 +206,7 @@ import { BatchAdminItem } from '../../core/models/admin.models';
   `]
 })
 export class MyClassesInstructorComponent implements OnInit {
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
   Math = Math;
 
@@ -220,10 +221,12 @@ export class MyClassesInstructorComponent implements OnInit {
     this.loading = true;
     this.adminApi.getMyClasses().subscribe({
       next: (res) => {
+        this.changeDetector.markForCheck();
         this.batches = res;
         this.loading = false;
       },
       error: () => {
+        this.changeDetector.markForCheck();
         this.loading = false;
       }
     });

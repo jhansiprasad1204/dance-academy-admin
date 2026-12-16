@@ -42,7 +42,7 @@ import { ReviewAdminItem } from '../../core/models/admin.models';
               >
                 {{ rev.moderationStatus }}
               </span>
-              <span class="date">{{ rev.createdAt | date:'mediumDate' }}</span>
+              <span class="date">{{ rev.createdAt | date:'mediumDate':'+0530' }}</span>
             </div>
           </div>
 
@@ -104,4 +104,3 @@ export class ReviewsModerationComponent implements OnInit {
     });
   }
 }
-

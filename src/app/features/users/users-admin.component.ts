@@ -113,7 +113,7 @@ import { UserAdminItem, ProvisionUserRequest } from '../../core/models/admin.mod
                   </span>
                 </td>
                 <td class="last-login">
-                  <span *ngIf="user.lastLoginAt">{{ user.lastLoginAt | date:'medium' }}</span>
+                  <span *ngIf="user.lastLoginAt">{{ user.lastLoginAt | date:'medium':'+0530' }} IST</span>
                   <span *ngIf="!user.lastLoginAt" class="never-logged">Never logged in</span>
                 </td>
                 <td>
@@ -510,4 +510,3 @@ export class UsersAdminComponent implements OnInit {
     });
   }
 }
-

@@ -1,8 +1,8 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { AttendanceReportSummary } from '../../core/models/admin.models';
+import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-reports-admin',
@@ -47,7 +47,7 @@ import { AttendanceReportSummary } from '../../core/models/admin.models';
               <option value="Mohiniyattam">Mohiniyattam</option>
             </select>
           </div>
-          <button class="btn btn-gold" (click)="refreshMetrics()">
+          <button class="btn btn-gold" (click)="refreshMetrics()" [disabled]="loading">
             Apply Filters
           </button>
         </div>
@@ -57,7 +57,7 @@ import { AttendanceReportSummary } from '../../core/models/admin.models';
       </div>
 
       <!-- Analytics Cards -->
-      <div class="metrics-grid">
+      <div class="metrics-grid" *ngIf="summary as summary">
         <div class="metric-card compliance-card">
           <div class="metric-header">
             <span class="metric-title">Compliance Rate</span>
@@ -112,7 +112,7 @@ import { AttendanceReportSummary } from '../../core/models/admin.models';
       </div>
 
       <!-- Style-Wise Breakdown Table -->
-      <div class="table-card">
+      <div class="table-card" *ngIf="summary as summary">
         <div class="table-header-row">
           <h2>Dance Style Attendance Performance</h2>
           <span class="table-sub">Live aggregate breakdown across active disciplines</span>
@@ -122,15 +122,15 @@ import { AttendanceReportSummary } from '../../core/models/admin.models';
             <thead>
               <tr>
                 <th>Classical Style</th>
-                <th>Active Batches</th>
-                <th>Enrolled Students</th>
+                <th>Batches with records</th>
+                <th>Students marked</th>
                 <th>Sessions Held</th>
                 <th>Attendance Rate</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let row of styleBreakdown">
+              <tr *ngFor="let row of summary.styleBreakdown">
                 <td>
                   <strong class="style-name">{{ row.name }}</strong>
                 </td>
@@ -339,67 +339,72 @@ import { AttendanceReportSummary } from '../../core/models/admin.models';
 export class ReportsAdminComponent implements OnInit {
   private adminApi = inject(AdminApiService);
 
-  startDate = '2026-10-01';
-  endDate = '2026-10-31';
+  private cdr = inject(ChangeDetectorRef);
+  startDate = '';
+  endDate = '';
   selectedStyle = 'ALL';
   exporting = false;
   notification = '';
 
-  summary: AttendanceReportSummary = {
-    totalRecords: 1240,
-    presentCount: 1140,
-    absentCount: 52,
-    lateCount: 28,
-    excusedCount: 20,
-    complianceRate: 91.9
-  };
+  summary?: AttendanceReportSummary;
+  loading = false;
 
-  styleBreakdown = [
-    { name: 'Bharatanatyam', batches: 4, students: 48, sessions: 64, rate: 94.2 },
-    { name: 'Kathak', batches: 3, students: 36, sessions: 48, rate: 91.5 },
-    { name: 'Odissi', batches: 2, students: 24, sessions: 32, rate: 89.8 },
-    { name: 'Kuchipudi', batches: 2, students: 20, sessions: 28, rate: 88.4 },
-    { name: 'Mohiniyattam', batches: 1, students: 12, sessions: 16, rate: 95.0 }
-  ];
+  private filters(): AttendanceFilter {
+    return {
+      startDate: this.startDate || undefined,
+      endDate: this.endDate || undefined,
+      style: this.selectedStyle === 'ALL' ? undefined : this.selectedStyle
+    };
+  }
 
   ngOnInit(): void {
     this.refreshMetrics();
   }
 
   refreshMetrics(): void {
-    this.adminApi.getAttendanceReportSummary().subscribe({
+    this.loading = true;
+    this.notification = '';
+    this.adminApi.getAttendanceReportSummary(this.filters()).subscribe({
       next: (res) => {
         this.summary = res;
+        this.loading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.summary = undefined;
+        this.loading = false;
+        this.notification = 'Unable to load attendance. Check the dates and try again.';
+        this.cdr.markForCheck();
       }
     });
   }
 
   calculatePct(count: number): number {
-    if (!this.summary.totalRecords) return 0;
+    if (!this.summary?.totalRecords) return 0;
     return Math.round((count / this.summary.totalRecords) * 1000) / 10;
   }
 
   exportCsv(): void {
     this.exporting = true;
-    this.adminApi.downloadAttendanceCsv().subscribe({
+    const filter = this.filters();
+    this.adminApi.downloadAttendanceCsv(filter).subscribe({
       next: (blob) => {
         this.exporting = false;
         const url = window.URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `attendance-report-${this.startDate}-to-${this.endDate}.csv`;
+        anchor.download = ['attendance-report', filter.startDate, filter.endDate].filter(Boolean).join('-') + '.csv';
         anchor.click();
         window.URL.revokeObjectURL(url);
 
         this.notification = 'Attendance CSV export downloaded successfully.';
-        setTimeout(() => this.notification = '', 4000);
+        this.cdr.markForCheck();
       },
       error: () => {
         this.exporting = false;
         this.notification = 'Unable to generate CSV report. Please try again.';
-        setTimeout(() => this.notification = '', 4000);
+        this.cdr.markForCheck();
       }
     });
   }
 }
-

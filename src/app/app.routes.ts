@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { AdminLoginComponent } from './features/auth/admin-login.component';
 import { AdminLayoutComponent } from './layout/admin-layout.component';
-import { adminAuthGuard, superAdminGuard } from './core/auth/admin-auth.guard';
+import { adminAuthGuard, staffRoleGuard } from './core/auth/admin-auth.guard';
 import { AdminDashboardComponent } from './features/dashboard/admin-dashboard.component';
 import { StudentManagementComponent } from './features/students/student-management.component';
 import { InstructorManagementComponent } from './features/instructors/instructor-management.component';
@@ -31,6 +31,7 @@ export const routes: Routes = [
     path: '',
     component: AdminLayoutComponent,
     canActivate: [adminAuthGuard],
+    canActivateChild: [staffRoleGuard],
     children: [
       {
         path: '',
@@ -105,7 +106,6 @@ export const routes: Routes = [
       {
         path: 'users-admin',
         component: UsersAdminComponent,
-        canActivate: [superAdminGuard],
         title: 'Users & Roles | Classical Dance Academy'
       },
       {

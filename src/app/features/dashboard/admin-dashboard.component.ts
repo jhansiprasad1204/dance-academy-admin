@@ -1,9 +1,11 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { AcademyClock } from '../../core/academy-clock';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, of, switchMap } from 'rxjs';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AdminApiService } from '../../core/services/admin-api.service';
 import { AdminAuthService } from '../../core/auth/admin-auth.service';
-import { AdminDashboardMetrics } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -21,23 +23,23 @@ import { AdminDashboardMetrics } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <!-- KPI Summary Metrics Grid -->
+      <p *ngIf="metrics() === null" role="alert">Could not load the dashboard. Please try again.</p>
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-top">
             <span class="kpi-label">Active Students</span>
             <span class="kpi-icon">👥</span>
           </div>
-          <div class="kpi-num">{{ metrics?.totalActiveStudents ?? 148 }}</div>
+          <div class="kpi-num">{{ metrics()?.activeStudents ?? '-' }}</div>
           <a routerLink="/students" class="kpi-link">Manage Directory &rarr;</a>
         </div>
 
         <div class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">Active Batches</span>
+            <span class="kpi-label">Class Batches</span>
             <span class="kpi-icon">🩰</span>
           </div>
-          <div class="kpi-num">{{ metrics?.totalActiveBatches ?? 14 }}</div>
+          <div class="kpi-num">{{ metrics()?.totalClasses ?? '-' }}</div>
           <a routerLink="/batches" class="kpi-link">View Cohorts &rarr;</a>
         </div>
 
@@ -46,25 +48,25 @@ import { AdminDashboardMetrics } from '../../core/models/admin.models';
             <span class="kpi-label">Today's Sessions</span>
             <span class="kpi-icon">🗓️</span>
           </div>
-          <div class="kpi-num">{{ metrics?.todaySessionsCount ?? 6 }}</div>
+          <div class="kpi-num">{{ metrics()?.sessionsToday ?? '-' }}</div>
           <a routerLink="/sessions" class="kpi-link">Live Studio Timetable &rarr;</a>
         </div>
 
-        <div class="kpi-card" [class.alert]="(metrics?.pendingEnquiriesCount ?? 0) > 0">
+        <div class="kpi-card" [class.alert]="(metrics()?.pendingEnquiries ?? 0) > 0">
           <div class="kpi-top">
             <span class="kpi-label">Pending Enquiries</span>
             <span class="kpi-icon">📬</span>
           </div>
-          <div class="kpi-num">{{ metrics?.pendingEnquiriesCount ?? 9 }}</div>
+          <div class="kpi-num">{{ metrics()?.pendingEnquiries ?? '-' }}</div>
           <a routerLink="/enquiries-desk" class="kpi-link">Admissions Desk &rarr;</a>
         </div>
 
-        <div class="kpi-card" [class.alert]="(metrics?.pendingReviewsCount ?? 0) > 0">
+        <div class="kpi-card" [class.alert]="(metrics()?.pendingReviews ?? 0) > 0">
           <div class="kpi-top">
             <span class="kpi-label">Reviews Pending Moderation</span>
             <span class="kpi-icon">⭐</span>
           </div>
-          <div class="kpi-num">{{ metrics?.pendingReviewsCount ?? 3 }}</div>
+          <div class="kpi-num">{{ metrics()?.pendingReviews ?? '-' }}</div>
           <a routerLink="/reviews-moderation" class="kpi-link">Moderate Reviews &rarr;</a>
         </div>
 
@@ -73,7 +75,7 @@ import { AdminDashboardMetrics } from '../../core/models/admin.models';
             <span class="kpi-label">Active Faculty</span>
             <span class="kpi-icon">👨‍🏫</span>
           </div>
-          <div class="kpi-num">{{ metrics?.totalInstructors ?? 8 }}</div>
+          <div class="kpi-num">{{ metrics()?.totalInstructors ?? '-' }}</div>
           <a routerLink="/instructors" class="kpi-link">Guru Profiles &rarr;</a>
         </div>
       </div>
@@ -273,18 +275,12 @@ import { AdminDashboardMetrics } from '../../core/models/admin.models';
     }
   `]
 })
-export class AdminDashboardComponent implements OnInit {
-  authService = inject(AdminAuthService);
-  private adminApi = inject(AdminApiService);
-
-  metrics: AdminDashboardMetrics | null = null;
-
-  ngOnInit(): void {
-    this.adminApi.getDashboardMetrics().subscribe({
-      next: (data) => {
-        this.metrics = data;
-      }
-    });
-  }
+export class AdminDashboardComponent {
+  readonly clock = inject(AcademyClock);
+  private readonly day = toObservable(this.clock.today);
+  readonly authService = inject(AdminAuthService);
+  private readonly api = inject(AdminApiService);
+  readonly metrics = toSignal(this.day.pipe(switchMap(() =>
+    this.api.getDashboardMetrics().pipe(catchError(() => of(null)))
+  )));
 }
-

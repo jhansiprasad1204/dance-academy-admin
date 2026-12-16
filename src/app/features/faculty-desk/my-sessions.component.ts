@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { AcademyClock, academyInstant } from '../../core/academy-clock';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -280,6 +281,8 @@ import { ClassSessionAdminItem } from '../../core/models/admin.models';
   `]
 })
 export class MySessionsInstructorComponent implements OnInit {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly clock = inject(AcademyClock);
   private adminApi = inject(AdminApiService);
   private router = inject(Router);
 
@@ -295,10 +298,12 @@ export class MySessionsInstructorComponent implements OnInit {
     this.loading = true;
     this.adminApi.getMySessions().subscribe({
       next: (res) => {
+        this.changeDetector.markForCheck();
         this.sessions = res;
         this.loading = false;
       },
       error: () => {
+        this.changeDetector.markForCheck();
         this.loading = false;
       }
     });
@@ -309,12 +314,15 @@ export class MySessionsInstructorComponent implements OnInit {
   }
 
   get filteredSessions(): ClassSessionAdminItem[] {
-    const todayStr = '2026-10-27'; // match system / mock date
+    const todayStr = this.clock.today();
     if (this.activeFilter === 'TODAY') {
       return this.sessions.filter(s => s.sessionDate === todayStr);
     }
     if (this.activeFilter === 'UPCOMING') {
-      return this.sessions.filter(s => s.sessionDate >= todayStr);
+      return this.sessions.filter(s =>
+        (s.status === 'SCHEDULED' || s.status === 'RESCHEDULED') &&
+        Date.parse(academyInstant(s.sessionDate + 'T' + s.startTime)) > this.clock.now()
+      );
     }
     return this.sessions;
   }
