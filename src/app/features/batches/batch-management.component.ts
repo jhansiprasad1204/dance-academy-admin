@@ -1,7 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { BatchAdminItem } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-batch-management',
@@ -16,54 +16,65 @@ import { BatchAdminItem } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <div class="table-card">
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Batch Name & Style</th>
-                <th>Assigned Guru</th>
-                <th>Level & Cohort</th>
-                <th>Studio Room</th>
-                <th>Weekly Schedule</th>
-                <th>Enrollment Capacity</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let b of batches">
-                <td class="cell-batch-title">
-                  <span class="style-tag">{{ b.danceStyleName }}</span>
-                  <strong class="batch-name">{{ b.name }}</strong>
-                </td>
-                <td>{{ b.instructorName }}</td>
-                <td>
-                  <span class="level-chip">{{ b.level }}</span> &bull; {{ b.ageGroup }}
-                </td>
-                <td>
-                  <span class="room-chip">{{ b.roomNumber }}</span>
-                </td>
-                <td class="cell-schedule">{{ b.schedule }}</td>
-                <td class="cell-capacity">
-                  <div class="cap-text">
-                    <strong>{{ b.currentEnrollment }}</strong> / {{ b.maxCapacity }} Seats
-                  </div>
-                  <div class="cap-progress-bg">
-                    <div
-                      class="cap-progress-fill"
-                      [style.width.%]="(b.currentEnrollment / b.maxCapacity) * 100"
-                      [class.near-full]="(b.currentEnrollment / b.maxCapacity) >= 0.8"
-                    ></div>
-                  </div>
-                </td>
-                <td>
-                  <span class="badge badge-active">{{ b.status }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+      @if (batches.isLoading()) {
+        <p role="status">Loading class batches…</p>
+      } @else if (batches.error()) {
+        <div role="alert">
+          Unable to load class batches.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="batches.reload()">Retry</button>
         </div>
-      </div>
+      } @else if (!batches.value()?.length) {
+        <p role="status">No class batches found.</p>
+      } @else {
+        <div class="table-card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Batch Name & Style</th>
+                  <th>Assigned Guru</th>
+                  <th>Level & Cohort</th>
+                  <th>Studio Room</th>
+                  <th>Weekly Schedule</th>
+                  <th>Enrollment Capacity</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let b of batches.value()">
+                  <td class="cell-batch-title">
+                    <span class="style-tag">{{ b.danceStyleName }}</span>
+                    <strong class="batch-name">{{ b.name }}</strong>
+                  </td>
+                  <td>{{ b.instructorName }}</td>
+                  <td>
+                    <span class="level-chip">{{ b.level }}</span> &bull; {{ b.ageGroup }}
+                  </td>
+                  <td>
+                    <span class="room-chip">{{ b.roomNumber }}</span>
+                  </td>
+                  <td class="cell-schedule">{{ b.schedule }}</td>
+                  <td class="cell-capacity">
+                    <div class="cap-text">
+                      <strong>{{ b.currentEnrollment }}</strong> / {{ b.maxCapacity }} Seats
+                    </div>
+                    <div class="cap-progress-bg">
+                      <div
+                        class="cap-progress-fill"
+                        [style.width.%]="(b.currentEnrollment / b.maxCapacity) * 100"
+                        [class.near-full]="(b.currentEnrollment / b.maxCapacity) >= 0.8"
+                      ></div>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="badge badge-active">{{ b.status }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -189,17 +200,12 @@ import { BatchAdminItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class BatchManagementComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class BatchManagementComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  batches: BatchAdminItem[] = [];
+  readonly batches = rxResource({ stream: () => this.adminApi.getBatches() });
 
-  ngOnInit(): void {
-    this.adminApi.getBatches().subscribe({
-      next: (data) => {
-        this.batches = data;
-      }
-    });
+  refreshData(): void {
+    this.batches.reload();
   }
 }
-

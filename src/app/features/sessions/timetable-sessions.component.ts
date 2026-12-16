@@ -29,7 +29,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
       <div class="filter-card">
         <div class="filter-group">
           <label for="statusFilter">Status Filter:</label>
-          <select id="statusFilter" (change)="filterByStatus($event)">
+          <select id="statusFilter" #filter (change)="status = filter.value">
             <option value="ALL">All Session Statuses</option>
             <option value="SCHEDULED">Scheduled Only</option>
             <option value="RESCHEDULED">Rescheduled</option>
@@ -173,7 +173,12 @@ export class TimetableSessionsComponent implements OnInit {
   private adminApi = inject(AdminApiService);
 
   sessions: ClassSessionAdminItem[] = [];
-  filteredSessions: ClassSessionAdminItem[] = [];
+  status = 'ALL';
+
+  get filteredSessions(): ClassSessionAdminItem[] {
+    return this.status === 'ALL' ? this.sessions : this.sessions.filter(s => s.status === this.status);
+  }
+
   batches: BatchAdminItem[] = [];
 
   showBulkModal = false;
@@ -190,36 +195,25 @@ export class TimetableSessionsComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadData();
+    this.refreshData();
   }
 
-  loadData(): void {
+  refreshData(): void {
     this.adminApi.getSessions().subscribe({
       next: (data) => {
         this.cdr.markForCheck();
         this.sessions = data;
-        this.filteredSessions = data;
       }
     });
+  }
 
+  openBulkModal(): void {
     this.adminApi.getBatches().subscribe({
       next: (b) => {
         this.cdr.markForCheck();
         this.batches = b;
       }
     });
-  }
-
-  filterByStatus(event: any): void {
-    const val = event.target.value;
-    if (val === 'ALL') {
-      this.filteredSessions = this.sessions;
-    } else {
-      this.filteredSessions = this.sessions.filter(s => s.status === val);
-    }
-  }
-
-  openBulkModal(): void {
     const now = Date.now();
     this.bulkForm.patchValue({ startDate: academyDate(0, now), endDate: academyDate(28, now) });
     this.showBulkModal = true;
@@ -253,7 +247,6 @@ export class TimetableSessionsComponent implements OnInit {
         this.cdr.markForCheck();
         this.generating = false;
         this.sessions = [...generated, ...this.sessions];
-        this.filteredSessions = this.sessions;
         this.notification = `Successfully generated ${generated.length} recurring class sessions.`;
         this.closeBulkModal();
         setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);

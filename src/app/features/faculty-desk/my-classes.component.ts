@@ -18,7 +18,7 @@ import { BatchAdminItem } from '../../core/models/admin.models';
           </div>
           <p class="subtitle">Instructor-scoped view of student batches and traditional Gharana cohorts assigned to your tutelage</p>
         </div>
-        <button class="btn btn-outline" (click)="loadMyBatches()">
+        <button class="btn btn-outline" (click)="refreshData()">
           🔄 Refresh Batches
         </button>
       </div>
@@ -214,10 +214,10 @@ export class MyClassesInstructorComponent implements OnInit {
   loading = false;
 
   ngOnInit(): void {
-    this.loadMyBatches();
+    this.refreshData();
   }
 
-  loadMyBatches(): void {
+  refreshData(): void {
     this.loading = true;
     this.adminApi.getMyClasses().subscribe({
       next: (res) => {

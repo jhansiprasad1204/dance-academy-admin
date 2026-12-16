@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -382,6 +382,7 @@ import { UserAdminItem, ProvisionUserRequest } from '../../core/models/admin.mod
   `]
 })
 export class UsersAdminComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
   private fb = inject(FormBuilder);
 
@@ -400,17 +401,19 @@ export class UsersAdminComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadUsers();
+    this.refreshData();
   }
 
-  loadUsers(): void {
+  refreshData(): void {
     this.loading = true;
     this.adminApi.getUsers().subscribe({
       next: (res) => {
+        this.cdr.markForCheck();
         this.users = res;
         this.loading = false;
       },
       error: () => {
+        this.cdr.markForCheck();
         this.loading = false;
       }
     });
@@ -463,6 +466,7 @@ export class UsersAdminComponent implements OnInit {
 
     this.adminApi.updateUserStatus(user.id, newStatus).subscribe({
       next: () => {
+        this.cdr.markForCheck();
         user.accountStatus = newStatus;
         this.notification = `User ${user.email} is now ${newStatus}.`;
         setTimeout(() => this.notification = '', 4000);
@@ -498,6 +502,7 @@ export class UsersAdminComponent implements OnInit {
 
     this.adminApi.provisionUser(req).subscribe({
       next: (created) => {
+        this.cdr.markForCheck();
         this.submitting = false;
         this.users = [created, ...this.users];
         this.notification = `User ${created.email} successfully provisioned with role ${this.formatRoleName(val.role)}.`;
@@ -505,6 +510,7 @@ export class UsersAdminComponent implements OnInit {
         setTimeout(() => this.notification = '', 4500);
       },
       error: () => {
+        this.cdr.markForCheck();
         this.submitting = false;
       }
     });

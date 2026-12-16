@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -17,33 +18,44 @@ import { CmsSectionItem } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" role="status" class="alert-box success">
+        {{ notification() }}
       </div>
 
-      <div class="cms-sections-list">
-        <div *ngFor="let sec of sections" class="cms-card">
-          <div class="cms-card-header">
-            <div>
-              <span class="key-pill">Key: {{ sec.sectionKey }}</span>
-              <h3>{{ sec.sectionKey | uppercase }}</h3>
+      @if (sections.isLoading()) {
+        <p role="status">Loading website content…</p>
+      } @else if (sections.error()) {
+        <div role="alert">
+          Unable to load website content.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
+        </div>
+      } @else if (!sections.value()?.length) {
+        <p role="status">No website sections found.</p>
+      } @else {
+        <div class="cms-sections-list">
+          <div *ngFor="let sec of sections.value()" class="cms-card">
+            <div class="cms-card-header">
+              <div>
+                <span class="key-pill">Key: {{ sec.sectionKey }}</span>
+                <h3>{{ sec.sectionKey | uppercase }}</h3>
+              </div>
+              <button class="btn btn-primary btn-sm" (click)="saveSection(sec)">
+                💾 Save Changes
+              </button>
             </div>
-            <button class="btn btn-primary btn-sm" (click)="saveSection(sec)">
-              💾 Save Changes
-            </button>
-          </div>
 
-          <div class="form-group">
-            <label>Headline Title</label>
-            <input type="text" [(ngModel)]="sec.title" class="form-control" />
-          </div>
+            <div class="form-group">
+              <label>Headline Title</label>
+              <input type="text" [(ngModel)]="sec.title" (ngModelChange)="edited.add(sec.sectionKey)" class="form-control" />
+            </div>
 
-          <div class="form-group">
-            <label>Subheading / Philosophy Text</label>
-            <textarea rows="3" [(ngModel)]="sec.subtitle" class="form-control"></textarea>
+            <div class="form-group">
+              <label>Subheading / Philosophy Text</label>
+              <textarea rows="3" [(ngModel)]="sec.subtitle" (ngModelChange)="edited.add(sec.sectionKey)" class="form-control"></textarea>
+            </div>
           </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: [`
@@ -59,25 +71,26 @@ import { CmsSectionItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class ContentCmsComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class ContentCmsComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  sections: CmsSectionItem[] = [];
-  notification = '';
+  readonly sections = rxResource({ stream: () => this.adminApi.getCmsSections() });
+  readonly edited = new Set<string>();
+  readonly notification = signal('');
 
-  ngOnInit(): void {
-    this.adminApi.getCmsSections().subscribe({
-      next: (data) => this.sections = data
-    });
+  refreshData(): void {
+    if (this.edited.size && !confirm('Discard unsaved website edits?')) return;
+    this.edited.clear();
+    this.sections.reload();
   }
 
   saveSection(sec: CmsSectionItem): void {
     this.adminApi.updateCmsSection(sec.sectionKey, sec).subscribe({
       next: () => {
-        this.notification = `CMS section "${sec.sectionKey}" updated and live synced to public site.`;
-        setTimeout(() => this.notification = '', 3500);
+        this.edited.delete(sec.sectionKey);
+        this.notification.set(`CMS section "${sec.sectionKey}" updated and live synced to public site.`);
+        setTimeout(() => this.notification.set(''), 3500);
       }
     });
   }
 }
-

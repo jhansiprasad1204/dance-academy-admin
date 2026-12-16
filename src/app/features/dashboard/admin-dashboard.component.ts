@@ -1,6 +1,6 @@
 import { AcademyClock } from '../../core/academy-clock';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, of, switchMap } from 'rxjs';
+import { catchError, merge, of, Subject, switchMap } from 'rxjs';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -277,10 +277,15 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
 })
 export class AdminDashboardComponent {
   readonly clock = inject(AcademyClock);
-  private readonly day = toObservable(this.clock.today);
+  private readonly refresh = new Subject<void>();
+  private readonly reload = merge(toObservable(this.clock.today), this.refresh);
   readonly authService = inject(AdminAuthService);
   private readonly api = inject(AdminApiService);
-  readonly metrics = toSignal(this.day.pipe(switchMap(() =>
+  readonly metrics = toSignal(this.reload.pipe(switchMap(() =>
     this.api.getDashboardMetrics().pipe(catchError(() => of(null)))
   )));
+
+  refreshData(): void {
+    this.refresh.next();
+  }
 }

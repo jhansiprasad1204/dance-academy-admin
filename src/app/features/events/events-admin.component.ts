@@ -148,6 +148,10 @@ export class EventsAdminComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.refreshData();
+  }
+
+  refreshData(): void {
     this.adminApi.getEvents().subscribe({
       next: (data) => { this.events = data; this.cdr.markForCheck(); }
     });

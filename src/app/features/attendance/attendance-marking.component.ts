@@ -122,7 +122,7 @@ import { ClassSessionAdminItem, SessionRosterStudent, BulkMarkAttendanceRequest 
                 <td class="cell-remarks">
                   <input
                     type="text"
-                    [(ngModel)]="s.remarks"
+                    [(ngModel)]="s.remarks" (ngModelChange)="edited = true"
                     placeholder="e.g. Needs correction on Aramandi posture"
                     class="remarks-input"
                   />
@@ -240,9 +240,19 @@ export class AttendanceMarkingComponent implements OnInit {
   activeSession: ClassSessionAdminItem | null = null;
   roster: SessionRosterStudent[] = [];
   saving = false;
+  edited = false;
   notification = '';
 
   ngOnInit(): void {
+    this.refreshData();
+  }
+
+  refreshData(): void {
+    if (this.saving || (this.edited && !confirm('Discard unsaved attendance edits?'))) return;
+    if (this.selectedSessionId) {
+      this.onSessionChange();
+      return;
+    }
     const sessions = this.auth.isAcademyAdmin() ? this.adminApi.getSessions() : this.adminApi.getMySessions();
     sessions.subscribe({
       next: (sessions) => {
@@ -263,16 +273,19 @@ export class AttendanceMarkingComponent implements OnInit {
       next: (data) => {
         this.changeDetector.markForCheck();
         this.activeSession = data.session;
+        this.edited = false;
         this.roster = data.roster;
       }
     });
   }
 
   setStatus(student: SessionRosterStudent, status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED'): void {
+    this.edited = true;
     student.status = status;
   }
 
   markAll(status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED'): void {
+    this.edited = true;
     for (const student of this.roster) {
       student.status = status;
     }
@@ -294,6 +307,7 @@ export class AttendanceMarkingComponent implements OnInit {
       next: () => {
         this.changeDetector.markForCheck();
         this.saving = false;
+        this.edited = false;
         this.notification = `Attendance successfully recorded for ${this.roster.length} students. Duplicate records prevented via upsert.`;
         setTimeout(() => this.notification = '', 4000);
       },

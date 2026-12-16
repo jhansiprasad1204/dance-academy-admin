@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -20,29 +21,44 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
         </button>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" role="status" class="alert-box success">
+        {{ notification() }}
       </div>
 
-      <div class="gallery-grid">
-        <div *ngFor="let item of gallery" class="media-card">
-          <div class="media-preview-box">
-            <img [src]="item.mediaUrl" [alt]="item.title" class="preview-img" onerror="this.src='https://images.unsplash.com/photo-1547153760-18fc86324498'" />
-            <span class="type-badge">{{ item.mediaType }}</span>
-          </div>
+      @if (gallery.isLoading() && !gallery.hasValue()) {
+        <p role="status">Loading media gallery…</p>
+      } @else if (gallery.error()) {
+        <div role="alert">
+          Unable to load media gallery.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
+        </div>
+      } @else if (!gallery.value()?.length) {
+        <p role="status">No media found.</p>
+      } @else {
+        <div class="gallery-grid">
+          <div *ngFor="let item of gallery.value(); trackBy: mediaId" class="media-card">
+            <div class="media-preview-box">
+              @if (item.mediaType === 'IMAGE' && isPreviewUrl(item.mediaKey)) {
+                <img [src]="item.mediaKey" [alt]="item.altText || item.title" class="preview-img" loading="lazy" decoding="async" />
+              } @else {
+                <span class="media-key">{{ item.mediaKey }}</span>
+              }
+              <span class="type-badge">{{ item.mediaType }}</span>
+            </div>
 
-          <div class="media-body">
-            <span class="category-tag">{{ item.category }}</span>
-            <h4>{{ item.title }}</h4>
-            <p class="desc" *ngIf="item.description">{{ item.description }}</p>
+            <div class="media-body">
+              <span class="category-tag">{{ item.category }}</span>
+              <h4>{{ item.title }}</h4>
+              <p class="desc" *ngIf="item.description">{{ item.description }}</p>
 
-            <div class="media-footer">
-              <span class="badge badge-active">{{ item.status }}</span>
-              <span class="date">{{ item.uploadDate | date:'mediumDate' }}</span>
+              <div class="media-footer">
+                <span class="badge" [class.badge-active]="item.publicationStatus === 'PUBLISHED'">{{ item.publicationStatus }}</span>
+                <span class="date">{{ item.uploadDate | date:'mediumDate' }}</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      }
 
       <!-- Add Media Modal -->
       <div *ngIf="showAddModal" class="modal-backdrop" (click)="closeAddModal()">
@@ -106,7 +122,8 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
     .alert-box { padding: 0.85rem 1rem; border-radius: 8px; font-size: 0.9rem; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
     .media-card { background: #fff; border-radius: 12px; border: 1px solid var(--color-border); overflow: hidden; box-shadow: var(--shadow-sm); display: flex; flex-direction: column;
-      .media-preview-box { height: 180px; position: relative; background: #f3f4f6; overflow: hidden; .preview-img { width: 100%; height: 100%; object-fit: cover; } .type-badge { position: absolute; top: 0.5rem; right: 0.5rem; background: rgba(0,0,0,0.6); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; } }
+      .media-key { display: grid; place-items: center; height: 100%; padding: 1rem; overflow-wrap: anywhere; font-size: 0.875rem; }
+    .media-preview-box { height: 180px; position: relative; background: #f3f4f6; overflow: hidden; .preview-img { width: 100%; height: 100%; object-fit: cover; } .type-badge { position: absolute; top: 0.5rem; right: 0.5rem; background: rgba(0,0,0,0.6); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; } }
       .media-body { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; flex: 1; .category-tag { font-size: 0.75rem; font-weight: 700; color: #d97706; text-transform: uppercase; } h4 { font-size: 1.1rem; color: #4a0e17; } .desc { font-size: 0.825rem; color: #6b7280; } .media-footer { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid #f3f4f6; display: flex; justify-content: space-between; font-size: 0.75rem; color: #9ca3af; } }
     }
     .modal-form { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem;
@@ -116,13 +133,14 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
     }
   `]
 })
-export class GalleryAdminComponent implements OnInit {
+export class GalleryAdminComponent {
   private fb = inject(FormBuilder);
-  private adminApi = inject(AdminApiService);
+  private readonly adminApi = inject(AdminApiService);
 
-  gallery: GalleryAdminMedia[] = [];
+  readonly gallery = rxResource({ stream: () => this.adminApi.getGallery() });
+  readonly mediaId = (_: number, item: GalleryAdminMedia) => item.id;
   showAddModal = false;
-  notification = '';
+  readonly notification = signal('');
 
   mediaForm: FormGroup = this.fb.group({
     title: ['', [Validators.required]],
@@ -132,10 +150,12 @@ export class GalleryAdminComponent implements OnInit {
     description: ['']
   });
 
-  ngOnInit(): void {
-    this.adminApi.getGallery().subscribe({
-      next: (data) => this.gallery = data
-    });
+  refreshData(): void {
+    this.gallery.reload();
+  }
+
+  isPreviewUrl(key: string): boolean {
+    return /^(https?:\/\/|\/(?!\/))/i.test(key);
   }
 
   openAddModal(): void {
@@ -149,14 +169,14 @@ export class GalleryAdminComponent implements OnInit {
   onSaveMedia(): void {
     if (this.mediaForm.invalid) return;
 
-    this.adminApi.addGalleryItem(this.mediaForm.value).subscribe({
+    const { mediaUrl, ...media } = this.mediaForm.value;
+    this.adminApi.addGalleryItem({ ...media, mediaKey: mediaUrl, altText: media.title }).subscribe({
       next: (item) => {
-        this.gallery = [item, ...this.gallery];
-        this.notification = `Gallery asset "${item.title}" added successfully.`;
+        this.gallery.update(items => [item, ...(items ?? [])]);
+        this.notification.set(`Gallery asset "${item.title}" added successfully.`);
         this.closeAddModal();
-        setTimeout(() => this.notification = '', 3500);
+        setTimeout(() => this.notification.set(''), 3500);
       }
     });
   }
 }
-

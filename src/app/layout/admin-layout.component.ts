@@ -1,5 +1,5 @@
 import { AcademyClock } from "../core/academy-clock";
-import { Component, inject } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { RouterModule } from "@angular/router";
 import { AdminAuthService } from "../core/auth/admin-auth.service";
@@ -43,7 +43,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
             </span>
           </div>
         </div>
-        //dummy
+
         <nav class="sidebar-nav">
           <a
             *ngIf="isAcademyAdmin"
@@ -282,6 +282,18 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
             >
               🎓 Student Portal
             </a>
+            @if (activePage()?.refreshData) {
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="activePage()?.refreshData?.()"
+                title="Refresh data"
+                aria-label="Refresh data"
+              >
+                <span aria-hidden="true">&#8635;</span>
+                <span class="refresh-label">Refresh data</span>
+              </button>
+            }
             <button class="btn btn-secondary btn-sm" (click)="logout()">
               Sign Out
             </button>
@@ -289,7 +301,10 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
         </header>
 
         <main class="admin-body">
-          <router-outlet></router-outlet>
+          <router-outlet
+            (activate)="activePage.set($event)"
+            (deactivate)="activePage.set(null)"
+          ></router-outlet>
         </main>
       </div>
 
@@ -311,6 +326,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
         white-space: nowrap;
       }
       @media (max-width: 760px) {
+        .refresh-label,
         .academy-identity > span,
         .topbar-welcome .role-chip,
         .topbar-actions a {
@@ -618,6 +634,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
   ],
 })
 export class AdminLayoutComponent {
+  readonly activePage = signal<{ refreshData?: () => void } | null>(null);
   readonly clock = inject(AcademyClock);
   private authService = inject(AdminAuthService);
 

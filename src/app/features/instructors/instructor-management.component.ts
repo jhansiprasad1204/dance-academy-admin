@@ -1,7 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { InstructorAdminItem } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-instructor-management',
@@ -16,45 +16,56 @@ import { InstructorAdminItem } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <div class="instructors-grid">
-        <div *ngFor="let guru of instructors" class="guru-card">
-          <div class="guru-top">
-            <span class="emp-code">{{ guru.employeeNumber }}</span>
-            <span
-              class="badge"
-              [class.badge-active]="guru.status === 'ACTIVE'"
-              [class.badge-warning]="guru.status === 'ON_LEAVE'"
-              [class.badge-danger]="guru.status === 'INACTIVE'"
-            >
-              {{ guru.status }}
-            </span>
-          </div>
-
-          <div class="guru-profile-header">
-            <div class="guru-avatar">{{ getInitials(guru.fullName) }}</div>
-            <div class="guru-names">
-              <h3>{{ guru.fullName }}</h3>
-              <span class="guru-contact">{{ guru.email }} &bull; {{ guru.phone }}</span>
+      @if (instructors.isLoading()) {
+        <p role="status">Loading instructors…</p>
+      } @else if (instructors.error()) {
+        <div role="alert">
+          Unable to load instructors.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="instructors.reload()">Retry</button>
+        </div>
+      } @else if (!instructors.value()?.length) {
+        <p role="status">No instructors found.</p>
+      } @else {
+        <div class="instructors-grid">
+          <div *ngFor="let guru of instructors.value()" class="guru-card">
+            <div class="guru-top">
+              <span class="emp-code">{{ guru.employeeNumber }}</span>
+              <span
+                class="badge"
+                [class.badge-active]="guru.status === 'ACTIVE'"
+                [class.badge-warning]="guru.status === 'ON_LEAVE'"
+                [class.badge-danger]="guru.status === 'INACTIVE'"
+              >
+                {{ guru.status }}
+              </span>
             </div>
-          </div>
 
-          <p class="guru-bio">{{ guru.bio }}</p>
-
-          <div class="guru-details-box">
-            <div class="detail-row">
-              <span class="detail-label">Specializations:</span>
-              <div class="style-tags">
-                <span *ngFor="let s of guru.danceStyles" class="style-chip">{{ s }}</span>
+            <div class="guru-profile-header">
+              <div class="guru-avatar">{{ getInitials(guru.fullName) }}</div>
+              <div class="guru-names">
+                <h3>{{ guru.fullName }}</h3>
+                <span class="guru-contact">{{ guru.email }} &bull; {{ guru.phone }}</span>
               </div>
             </div>
 
-            <div class="detail-row">
-              <span class="detail-label">Assigned Cohorts:</span>
-              <strong class="batches-metric">{{ guru.assignedBatchesCount }} Active Batch(es)</strong>
+            <p class="guru-bio">{{ guru.bio }}</p>
+
+            <div class="guru-details-box">
+              <div class="detail-row">
+                <span class="detail-label">Specializations:</span>
+                <div class="style-tags">
+                  <span *ngFor="let s of guru.danceStyles" class="style-chip">{{ s }}</span>
+                </div>
+              </div>
+
+              <div class="detail-row">
+                <span class="detail-label">Assigned Cohorts:</span>
+                <strong class="batches-metric">{{ guru.assignedBatchesCount }} Active Batch(es)</strong>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: [`
@@ -192,17 +203,13 @@ import { InstructorAdminItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class InstructorManagementComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class InstructorManagementComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  instructors: InstructorAdminItem[] = [];
+  readonly instructors = rxResource({ stream: () => this.adminApi.getInstructors() });
 
-  ngOnInit(): void {
-    this.adminApi.getInstructors().subscribe({
-      next: (data) => {
-        this.instructors = data;
-      }
-    });
+  refreshData(): void {
+    this.instructors.reload();
   }
 
   getInitials(name: string): string {
@@ -215,4 +222,3 @@ export class InstructorManagementComponent implements OnInit {
       .slice(0, 2);
   }
 }
-

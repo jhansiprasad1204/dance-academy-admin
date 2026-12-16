@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -18,7 +18,7 @@ import { AuditLogAdminItem } from '../../core/models/admin.models';
           </div>
           <p class="subtitle">Module 16 — Immutable security ledger tracking administrative mutations, diploma conferrals, and RBAC events</p>
         </div>
-        <button class="btn btn-outline" (click)="loadAuditLogs()">
+        <button class="btn btn-outline" (click)="refreshData()">
           🔄 Refresh Ledger
         </button>
       </div>
@@ -298,6 +298,7 @@ import { AuditLogAdminItem } from '../../core/models/admin.models';
   `]
 })
 export class AuditLogsComponent implements OnInit {
+  private readonly cdr = inject(ChangeDetectorRef);
   private adminApi = inject(AdminApiService);
 
   logs: AuditLogAdminItem[] = [];
@@ -307,17 +308,19 @@ export class AuditLogsComponent implements OnInit {
   expandedLogId: number | null = null;
 
   ngOnInit(): void {
-    this.loadAuditLogs();
+    this.refreshData();
   }
 
-  loadAuditLogs(): void {
+  refreshData(): void {
     this.loading = true;
     this.adminApi.getAuditLogs().subscribe({
       next: (res) => {
+        this.cdr.markForCheck();
         this.logs = res;
         this.loading = false;
       },
       error: () => {
+        this.cdr.markForCheck();
         this.loading = false;
       }
     });

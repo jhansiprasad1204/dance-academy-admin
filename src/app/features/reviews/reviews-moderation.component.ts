@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -17,51 +18,62 @@ import { ReviewAdminItem } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" role="status" class="alert-box success">
+        {{ notification() }}
       </div>
 
-      <div class="reviews-list">
-        <div *ngFor="let rev of reviews" class="review-mod-card" [class.pending-border]="rev.moderationStatus === 'PENDING'">
-          <div class="rev-header">
-            <div class="rev-author">
-              <strong>{{ rev.reviewerName }}</strong>
-              <div class="stars">
-                <span *ngFor="let star of [1,2,3,4,5]">
-                  {{ star <= rev.rating ? '★' : '☆' }}
+      @if (reviews.isLoading()) {
+        <p role="status">Loading reviews…</p>
+      } @else if (reviews.error()) {
+        <div role="alert">
+          Unable to load reviews.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
+        </div>
+      } @else if (!reviews.value()?.length) {
+        <p role="status">No reviews found.</p>
+      } @else {
+        <div class="reviews-list">
+          <div *ngFor="let rev of reviews.value()" class="review-mod-card" [class.pending-border]="rev.moderationStatus === 'PENDING'">
+            <div class="rev-header">
+              <div class="rev-author">
+                <strong>{{ rev.reviewerName }}</strong>
+                <div class="stars">
+                  <span *ngFor="let star of [1,2,3,4,5]">
+                    {{ star <= rev.rating ? '★' : '☆' }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="rev-status-box">
+                <span
+                  class="badge"
+                  [class.badge-pending]="rev.moderationStatus === 'PENDING'"
+                  [class.badge-approved]="rev.moderationStatus === 'APPROVED'"
+                  [class.badge-danger]="rev.moderationStatus === 'REJECTED'"
+                >
+                  {{ rev.moderationStatus }}
                 </span>
+                <span class="date">{{ rev.createdAt | date:'mediumDate':'+0530' }}</span>
               </div>
             </div>
 
-            <div class="rev-status-box">
-              <span
-                class="badge"
-                [class.badge-pending]="rev.moderationStatus === 'PENDING'"
-                [class.badge-approved]="rev.moderationStatus === 'APPROVED'"
-                [class.badge-danger]="rev.moderationStatus === 'REJECTED'"
-              >
-                {{ rev.moderationStatus }}
-              </span>
-              <span class="date">{{ rev.createdAt | date:'mediumDate':'+0530' }}</span>
+            <p class="rev-text">"{{ rev.reviewText }}"</p>
+
+            <div *ngIf="rev.moderationReason" class="rev-reason">
+              <strong>Rejection Reason:</strong> {{ rev.moderationReason }}
+            </div>
+
+            <div class="rev-actions" *ngIf="rev.moderationStatus === 'PENDING'">
+              <button class="btn btn-success btn-sm" (click)="moderate(rev, 'APPROVED')">
+                ✓ Approve & Publish to Homepage
+              </button>
+              <button class="btn btn-danger btn-sm" (click)="moderate(rev, 'REJECTED', 'Violates community guidelines')">
+                ✕ Reject Review
+              </button>
             </div>
           </div>
-
-          <p class="rev-text">"{{ rev.reviewText }}"</p>
-
-          <div *ngIf="rev.moderationReason" class="rev-reason">
-            <strong>Rejection Reason:</strong> {{ rev.moderationReason }}
-          </div>
-
-          <div class="rev-actions" *ngIf="rev.moderationStatus === 'PENDING'">
-            <button class="btn btn-success btn-sm" (click)="moderate(rev, 'APPROVED')">
-              ✓ Approve & Publish to Homepage
-            </button>
-            <button class="btn btn-danger btn-sm" (click)="moderate(rev, 'REJECTED', 'Violates community guidelines')">
-              ✕ Reject Review
-            </button>
-          </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: [`
@@ -81,25 +93,23 @@ import { ReviewAdminItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class ReviewsModerationComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class ReviewsModerationComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  reviews: ReviewAdminItem[] = [];
-  notification = '';
+  readonly reviews = rxResource({ stream: () => this.adminApi.getReviews() });
+  readonly notification = signal('');
 
-  ngOnInit(): void {
-    this.adminApi.getReviews().subscribe({
-      next: (data) => this.reviews = data
-    });
+  refreshData(): void {
+    this.reviews.reload();
   }
 
   moderate(rev: ReviewAdminItem, status: 'APPROVED' | 'REJECTED', reason?: string): void {
     this.adminApi.moderateReview(rev.id, status, reason).subscribe({
       next: () => {
-        rev.moderationStatus = status;
-        if (reason) rev.moderationReason = reason;
-        this.notification = `Review from ${rev.reviewerName} marked as ${status}.`;
-        setTimeout(() => this.notification = '', 3500);
+        this.reviews.update(rows => rows?.map(row => row.id === rev.id
+          ? { ...row, moderationStatus: status, moderationReason: reason } : row));
+        this.notification.set(`Review from ${rev.reviewerName} marked as ${status}.`);
+        setTimeout(() => this.notification.set(''), 3500);
       }
     });
   }

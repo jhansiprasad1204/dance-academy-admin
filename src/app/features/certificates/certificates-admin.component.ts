@@ -176,22 +176,22 @@ export class CertificatesAdminComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadData();
+    this.refreshData();
   }
 
-  loadData(): void {
+  refreshData(): void {
     this.adminApi.getCertificates().subscribe({
       next: (data) => { this.certificates = data; this.cdr.markForCheck(); }
     });
+  }
+
+  openIssueModal(): void {
     this.adminApi.getStudents().subscribe({
       next: (s) => { this.students = s; this.cdr.markForCheck(); }
     });
     this.adminApi.getDanceStyles().subscribe({
       next: (ds) => { this.danceStyles = ds; this.cdr.markForCheck(); }
     });
-  }
-
-  openIssueModal(): void {
     this.showIssueModal = true;
   }
 

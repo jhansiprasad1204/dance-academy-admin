@@ -20,7 +20,7 @@ import { ClassSessionAdminItem } from '../../core/models/admin.models';
           </div>
           <p class="subtitle">Instructor-scoped master timetable — Review upcoming class slots and launch session roll sheets</p>
         </div>
-        <button class="btn btn-outline" (click)="loadMySessions()">
+        <button class="btn btn-outline" (click)="refreshData()">
           🔄 Refresh Schedule
         </button>
       </div>
@@ -291,10 +291,10 @@ export class MySessionsInstructorComponent implements OnInit {
   loading = false;
 
   ngOnInit(): void {
-    this.loadMySessions();
+    this.refreshData();
   }
 
-  loadMySessions(): void {
+  refreshData(): void {
     this.loading = true;
     this.adminApi.getMySessions().subscribe({
       next: (res) => {

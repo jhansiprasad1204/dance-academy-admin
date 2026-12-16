@@ -1,8 +1,8 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { DanceStyleAdminItem } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-dance-styles-management',
@@ -15,39 +15,51 @@ import { DanceStyleAdminItem } from '../../core/models/admin.models';
           <h1>Classical Dance Styles CMS</h1>
           <p class="subtitle">Module 4 — Traditional Repertoire, Origin Regions, Curriculum Descriptions & Batches</p>
         </div>
-        <button class="btn btn-primary" (click)="openAddModal()">
+        <button class="btn btn-primary" (click)="openAddModal()" [disabled]="!danceStyles.hasValue()">
           ➕ Add New Classical Style
         </button>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" class="alert-box success" role="status">
+        {{ notification() }}
       </div>
 
-      <div class="styles-grid">
-        <div *ngFor="let style of danceStyles" class="style-card">
-          <div class="style-card-header">
-            <span class="region-pill">📍 {{ style.originRegion }}</span>
-            <span class="badge" [class.badge-active]="style.isActive" [class.badge-danger]="!style.isActive">
-              {{ style.isActive ? 'Active Curriculum' : 'Inactive' }}
-            </span>
-          </div>
+      @if (danceStyles.isLoading()) {
+        <p role="status">Loading dance styles…</p>
+      } @else if (danceStyles.error()) {
+        <div role="alert">
+          Unable to load dance styles.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="danceStyles.reload()">Retry</button>
+        </div>
+      } @else if (!danceStyles.value()?.length) {
+        <p role="status">No dance styles found.</p>
+      } @else {
+        <div class="styles-grid">
+          <div *ngFor="let style of danceStyles.value()" class="style-card">
+            <div class="style-card-header">
+              <span class="region-pill">📍 {{ style.originRegion }}</span>
+              <span class="badge" [class.badge-active]="style.isActive" [class.badge-danger]="!style.isActive">
+                {{ style.isActive ? 'Active Curriculum' : 'Inactive' }}
+              </span>
+            </div>
 
-          <h3>{{ style.name }}</h3>
-          <code class="slug-code">/dance-styles/{{ style.slug }}</code>
+            <h3>{{ style.name }}</h3>
+            <code class="slug-code">/dance-styles/{{ style.slug }}</code>
 
-          <p class="desc">{{ style.description }}</p>
+            <p class="desc">{{ style.description }}</p>
 
-          <div class="style-card-footer">
-            <span class="batches-info">
-              Active Cohorts: <strong>{{ style.activeBatchesCount }} Batches</strong>
-            </span>
+            <div class="style-card-footer">
+              <span *ngIf="style.activeBatchesCount != null" class="batches-info">
+                Active Cohorts: <strong>{{ style.activeBatchesCount }} Batches</strong>
+              </span>
+              <span>{{ style.difficultyLevel | titlecase }}</span>
+            </div>
           </div>
         </div>
-      </div>
+      }
 
       <!-- Add New Style Modal -->
-      <div *ngIf="showAddModal" class="modal-backdrop" (click)="closeAddModal()">
+      <div *ngIf="showAddModal()" class="modal-backdrop" (click)="closeAddModal()">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <button class="modal-close-btn" (click)="closeAddModal()">&times;</button>
           <div class="modal-header">
@@ -71,12 +83,22 @@ import { DanceStyleAdminItem } from '../../core/models/admin.models';
             </div>
 
             <div class="form-group">
+              <label for="difficultyLevel">Difficulty Level *</label>
+              <select id="difficultyLevel" formControlName="difficultyLevel">
+                <option value="BEGINNER">Beginner</option>
+                <option value="INTERMEDIATE">Intermediate</option>
+                <option value="ADVANCED">Advanced</option>
+              </select>
+            </div>
+
+            <div class="form-group">
               <label for="description">Curriculum & Tradition Description *</label>
               <textarea id="description" rows="3" formControlName="description" placeholder="Historical roots, postures, and syllabus overview..."></textarea>
             </div>
 
+            <p role="alert" *ngIf="saveFailed()">Unable to save this style. Check the details and try again.</p>
             <div class="modal-actions">
-              <button type="submit" class="btn btn-primary" [disabled]="styleForm.invalid">
+              <button type="submit" class="btn btn-primary" [disabled]="styleForm.invalid || saving()">
                 Save Dance Style
               </button>
               <button type="button" class="btn btn-secondary" (click)="closeAddModal()">
@@ -207,7 +229,7 @@ import { DanceStyleAdminItem } from '../../core/models/admin.models';
           color: #374151;
         }
 
-        input, textarea {
+        input, select, textarea {
           padding: 0.6rem 0.85rem;
           border-radius: 6px;
           border: 1px solid #d1d5db;
@@ -225,40 +247,36 @@ import { DanceStyleAdminItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class DanceStylesManagementComponent implements OnInit {
+export class DanceStylesManagementComponent {
   private fb = inject(FormBuilder);
-  private adminApi = inject(AdminApiService);
+  private readonly adminApi = inject(AdminApiService);
 
-  danceStyles: DanceStyleAdminItem[] = [];
-  showAddModal = false;
-  notification = '';
+  readonly danceStyles = rxResource({ stream: () => this.adminApi.getDanceStyles() });
+
+  refreshData(): void {
+    this.danceStyles.reload();
+  }
+  readonly showAddModal = signal(false);
+  readonly notification = signal('');
+  readonly saving = signal(false);
+  readonly saveFailed = signal(false);
 
   styleForm: FormGroup = this.fb.group({
     name: ['', [Validators.required]],
     slug: ['', [Validators.required]],
     originRegion: ['', [Validators.required]],
+    difficultyLevel: ['BEGINNER', [Validators.required]],
     description: ['', [Validators.required]]
   });
 
-  ngOnInit(): void {
-    this.loadStyles();
-  }
-
-  loadStyles(): void {
-    this.adminApi.getDanceStyles().subscribe({
-      next: (data) => {
-        this.danceStyles = data;
-      }
-    });
-  }
-
   openAddModal(): void {
-    this.styleForm.reset();
-    this.showAddModal = true;
+    this.styleForm.reset({ difficultyLevel: 'BEGINNER' });
+    this.saveFailed.set(false);
+    this.showAddModal.set(true);
   }
 
   closeAddModal(): void {
-    this.showAddModal = false;
+    if (!this.saving()) this.showAddModal.set(false);
   }
 
   autoGenerateSlug(): void {
@@ -268,26 +286,21 @@ export class DanceStylesManagementComponent implements OnInit {
   }
 
   onSaveStyle(): void {
-    if (this.styleForm.invalid) return;
-
-    const newStyle: DanceStyleAdminItem = {
-      id: Date.now(),
-      name: this.styleForm.value.name,
-      slug: this.styleForm.value.slug,
-      originRegion: this.styleForm.value.originRegion,
-      description: this.styleForm.value.description,
-      activeBatchesCount: 0,
-      isActive: true
-    };
-
-    this.adminApi.saveDanceStyle(newStyle).subscribe({
-      next: () => {
-        this.danceStyles.push(newStyle);
-        this.notification = `Dance style "${newStyle.name}" added to curriculum.`;
+    if (this.styleForm.invalid || this.saving()) return;
+    this.saving.set(true);
+    this.saveFailed.set(false);
+    this.adminApi.saveDanceStyle(this.styleForm.value).subscribe({
+      next: style => {
+        this.danceStyles.update(styles => [...(styles ?? []), style]);
+        this.saving.set(false);
+        this.notification.set(`Dance style "${style.name}" added to curriculum.`);
         this.closeAddModal();
-        setTimeout(() => this.notification = '', 3500);
+        setTimeout(() => this.notification.set(''), 3500);
+      },
+      error: () => {
+        this.saving.set(false);
+        this.saveFailed.set(true);
       }
     });
   }
 }
-

@@ -50,9 +50,11 @@
 # Install dependencies
 npm install
 
-# Run dev server on port 4202
+# Build and preview the compiled app on port 4202
 npm start
-# or: ng serve --port 4202
+
+# For live editing use this instead
+npm run dev
 ```
 
 Visit [http://localhost:4202](http://localhost:4202).

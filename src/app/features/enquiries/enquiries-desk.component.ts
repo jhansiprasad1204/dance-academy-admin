@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -17,63 +18,74 @@ import { EnquiryAdminItem } from '../../core/models/admin.models';
         </div>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" role="status" class="alert-box success">
+        {{ notification() }}
       </div>
 
-      <div class="table-card">
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Candidate & Contact</th>
-                <th>Type & Style</th>
-                <th>Inquiry Message</th>
-                <th>Received Date</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let enq of enquiries" [class.row-new]="enq.status === 'NEW'">
-                <td class="cell-candidate">
-                  <strong>{{ enq.fullName }}</strong>
-                  <span class="sub-contact">{{ enq.email }} &bull; {{ enq.phone }}</span>
-                </td>
-                <td>
-                  <span class="type-chip">{{ enq.enquiryType }}</span>
-                  <div class="style-text">{{ enq.preferredStyle }}</div>
-                </td>
-                <td class="cell-msg">{{ enq.message }}</td>
-                <td>{{ enq.createdAt | date:'mediumDate':'+0530' }}</td>
-                <td>
-                  <select
-                    [ngModel]="enq.status"
-                    (ngModelChange)="onStatusChange(enq, $event)"
-                    class="status-select"
-                  >
-                    <option value="NEW">New Lead</option>
-                    <option value="CONTACTED">Contacted</option>
-                    <option value="RESOLVED">Resolved</option>
-                    <option value="CLOSED">Closed</option>
-                  </select>
-                </td>
-                <td>
-                  <span
-                    class="badge"
-                    [class.badge-pending]="enq.status === 'NEW'"
-                    [class.badge-info]="enq.status === 'CONTACTED'"
-                    [class.badge-active]="enq.status === 'RESOLVED'"
-                    [class.badge-danger]="enq.status === 'CLOSED'"
-                  >
-                    {{ enq.status }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+      @if (enquiries.isLoading()) {
+        <p role="status">Loading enquiries…</p>
+      } @else if (enquiries.error()) {
+        <div role="alert">
+          Unable to load enquiries.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
         </div>
-      </div>
+      } @else if (!enquiries.value()?.length) {
+        <p role="status">No enquiries found.</p>
+      } @else {
+        <div class="table-card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Candidate & Contact</th>
+                  <th>Type & Style</th>
+                  <th>Inquiry Message</th>
+                  <th>Received Date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let enq of enquiries.value()" [class.row-new]="enq.status === 'NEW'">
+                  <td class="cell-candidate">
+                    <strong>{{ enq.fullName }}</strong>
+                    <span class="sub-contact">{{ enq.email }} &bull; {{ enq.phone }}</span>
+                  </td>
+                  <td>
+                    <span class="type-chip">{{ enq.enquiryType }}</span>
+                    <div class="style-text">{{ enq.preferredStyle }}</div>
+                  </td>
+                  <td class="cell-msg">{{ enq.message }}</td>
+                  <td>{{ enq.createdAt | date:'mediumDate':'+0530' }}</td>
+                  <td>
+                    <select
+                      [ngModel]="enq.status"
+                      (ngModelChange)="onStatusChange(enq, $event)"
+                      class="status-select"
+                    >
+                      <option value="NEW">New Lead</option>
+                      <option value="CONTACTED">Contacted</option>
+                      <option value="RESOLVED">Resolved</option>
+                      <option value="CLOSED">Closed</option>
+                    </select>
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.badge-pending]="enq.status === 'NEW'"
+                      [class.badge-info]="enq.status === 'CONTACTED'"
+                      [class.badge-active]="enq.status === 'RESOLVED'"
+                      [class.badge-danger]="enq.status === 'CLOSED'"
+                    >
+                      {{ enq.status }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -96,24 +108,23 @@ import { EnquiryAdminItem } from '../../core/models/admin.models';
     }
   `]
 })
-export class EnquiriesDeskComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class EnquiriesDeskComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  enquiries: EnquiryAdminItem[] = [];
-  notification = '';
+  readonly enquiries = rxResource({ stream: () => this.adminApi.getEnquiries() });
+  readonly notification = signal('');
 
-  ngOnInit(): void {
-    this.adminApi.getEnquiries().subscribe({
-      next: (data) => this.enquiries = data
-    });
+  refreshData(): void {
+    this.enquiries.reload();
   }
 
   onStatusChange(enq: EnquiryAdminItem, nextStatus: 'NEW' | 'CONTACTED' | 'RESOLVED' | 'CLOSED'): void {
     this.adminApi.updateEnquiryStatus(enq.id, nextStatus).subscribe({
       next: () => {
-        enq.status = nextStatus;
-        this.notification = `Enquiry for ${enq.fullName} updated to ${nextStatus}.`;
-        setTimeout(() => this.notification = '', 3500);
+        this.enquiries.update(rows => rows?.map(row => row.id === enq.id
+          ? { ...row, status: nextStatus } : row));
+        this.notification.set(`Enquiry for ${enq.fullName} updated to ${nextStatus}.`);
+        setTimeout(() => this.notification.set(''), 3500);
       }
     });
   }

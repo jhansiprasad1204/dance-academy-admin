@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -17,8 +17,8 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
         </div>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" class="alert-box success" role="status">
+        {{ notification() }}
       </div>
 
       <!-- Search & Filters Bar -->
@@ -27,15 +27,15 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
           <span class="search-icon">🔍</span>
           <input
             type="text"
-            [(ngModel)]="searchQuery"
-            (input)="applyFilters()"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
             placeholder="Search by student name, ID number, or email..."
           />
         </div>
 
         <div class="filter-box">
           <label for="statusSelect">Account Status:</label>
-          <select id="statusSelect" [(ngModel)]="statusFilter" (change)="applyFilters()">
+          <select id="statusSelect" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
             <option value="INACTIVE">Inactive</option>
@@ -60,75 +60,94 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let student of filteredStudents">
-                <td>
-                  <strong class="id-badge">{{ student.studentNumber }}</strong>
-                </td>
-                <td class="cell-student-info">
-                  <span class="student-name">{{ student.fullName }}</span>
-                  <span class="student-contact">{{ student.email }} &bull; {{ student.phone }}</span>
-                </td>
-                <td>
-                  <span class="batches-count">{{ student.enrolledBatchesCount }} Cohort(s)</span>
-                </td>
-                <td>
-                  <strong [class.text-danger]="student.attendancePercentage < 80" [class.text-success]="student.attendancePercentage >= 80">
-                    {{ student.attendancePercentage }}%
-                  </strong>
-                </td>
-                <td>
-                  <span
-                    class="badge"
-                    [class.badge-active]="student.status === 'ACTIVE'"
-                    [class.badge-danger]="student.status === 'SUSPENDED'"
-                    [class.badge-warning]="student.status === 'INACTIVE'"
-                  >
-                    {{ student.status }}
-                  </span>
-                </td>
-                <td>{{ student.enrollmentDate | date:'mediumDate' }}</td>
-                <td class="cell-actions">
-                  <button class="btn btn-secondary btn-sm" (click)="openEnrollModal(student)">
-                    ➕ Enroll in Batch
-                  </button>
-                  <button
-                    class="btn btn-sm"
-                    [class.btn-danger]="student.status === 'ACTIVE'"
-                    [class.btn-success]="student.status !== 'ACTIVE'"
-                    (click)="toggleStatus(student)"
-                  >
-                    {{ student.status === 'ACTIVE' ? 'Suspend' : 'Activate' }}
-                  </button>
-                </td>
-              </tr>
-              <tr *ngIf="!filteredStudents.length">
-                <td colspan="7" class="empty-cell">
-                  No students found matching your criteria.
-                </td>
-              </tr>
+              @for (student of filteredStudents(); track student.id) {
+                <tr>
+                  <td>
+                    <strong class="id-badge">{{ student.studentNumber }}</strong>
+                  </td>
+                  <td class="cell-student-info">
+                    <span class="student-name">{{ student.fullName }}</span>
+                    <span class="student-contact">{{ student.email }} &bull; {{ student.phone }}</span>
+                  </td>
+                  <td>
+                    <span class="batches-count">{{ student.enrolledBatchesCount }} Cohort(s)</span>
+                  </td>
+                  <td>
+                    <strong [class.text-danger]="student.attendancePercentage < 80" [class.text-success]="student.attendancePercentage >= 80">
+                      {{ student.attendancePercentage }}%
+                    </strong>
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.badge-active]="student.status === 'ACTIVE'"
+                      [class.badge-danger]="student.status === 'SUSPENDED'"
+                      [class.badge-warning]="student.status === 'INACTIVE'"
+                    >
+                      {{ student.status }}
+                    </span>
+                  </td>
+                  <td>{{ student.enrollmentDate | date:'mediumDate' }}</td>
+                  <td class="cell-actions">
+                    <button class="btn btn-secondary btn-sm" (click)="openEnrollModal(student)">
+                      ➕ Enroll in Batch
+                    </button>
+                    <button
+                      class="btn btn-sm"
+                      [class.btn-danger]="student.status === 'ACTIVE'"
+                      [class.btn-success]="student.status !== 'ACTIVE'"
+                      (click)="toggleStatus(student)"
+                    >
+                      {{ student.status === 'ACTIVE' ? 'Suspend' : 'Activate' }}
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-cell">
+                    @if (loadFailed()) {
+                      <span role="alert">Unable to load students.</span>
+                      <button class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
+                    } @else if (students() === null) {
+                      <span role="status">Loading students…</span>
+                    } @else if (!students()?.length) {
+                      No students found.
+                    } @else {
+                      No students found matching your criteria.
+                    }
+                  </td>
+                </tr>
+              }
             </tbody>
           </table>
         </div>
       </div>
 
       <!-- Enroll in Batch Modal -->
-      <div *ngIf="selectedStudentForEnroll" class="modal-backdrop" (click)="closeEnrollModal()">
+      <div *ngIf="selectedStudentForEnroll() as selected" class="modal-backdrop" (click)="closeEnrollModal()">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <button class="modal-close-btn" (click)="closeEnrollModal()">&times;</button>
           <div class="modal-header">
             <h3>Enroll Student into Class Cohort</h3>
-            <p class="modal-sub">Student: <strong>{{ selectedStudentForEnroll.fullName }}</strong> ({{ selectedStudentForEnroll.studentNumber }})</p>
+            <p class="modal-sub">Student: <strong>{{ selected.fullName }}</strong> ({{ selected.studentNumber }})</p>
           </div>
 
           <div class="modal-body">
             <div class="form-group">
               <label for="batchSelect">Select Active Batch *</label>
-              <select id="batchSelect" [(ngModel)]="selectedBatchId">
-                <option [ngValue]="null">-- Choose Cohort Batch --</option>
-                <option *ngFor="let b of availableBatches" [ngValue]="b.id">
-                  {{ b.name }} ({{ b.danceStyleName }} &bull; {{ b.instructorName }} &bull; {{ b.schedule }})
-                </option>
-              </select>
+              @if (availableBatches(); as batches) {
+                <select id="batchSelect" [(ngModel)]="selectedBatchId" [disabled]="!batches.length">
+                  <option [ngValue]="null">{{ batches.length ? '-- Choose Cohort Batch --' : 'No batches available' }}</option>
+                  <option *ngFor="let b of batches" [ngValue]="b.id">
+                    {{ b.name }} ({{ b.danceStyleName }} &bull; {{ b.instructorName }} &bull; {{ b.schedule }})
+                  </option>
+                </select>
+              } @else if (availableBatches() === null) {
+                <span role="status">Loading batches…</span>
+              } @else {
+                <span role="alert">Unable to load batches.</span>
+                <button class="btn btn-secondary btn-sm" (click)="loadBatches()">Retry</button>
+              }
             </div>
           </div>
 
@@ -361,82 +380,82 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
 export class StudentManagementComponent implements OnInit {
   private adminApi = inject(AdminApiService);
 
-  students: StudentAdminItem[] = [];
-  filteredStudents: StudentAdminItem[] = [];
-  availableBatches: BatchAdminItem[] = [];
+  readonly students = signal<StudentAdminItem[] | null>(null);
+  readonly loadFailed = signal(false);
+  readonly availableBatches = signal<BatchAdminItem[] | null | undefined>(undefined);
+  readonly searchQuery = signal('');
+  readonly statusFilter = signal('ALL');
+  readonly notification = signal('');
+  readonly filteredStudents = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const status = this.statusFilter();
+    return (this.students() ?? []).filter(student =>
+      (status === 'ALL' || student.status === status) &&
+      (!q || [student.fullName, student.studentNumber, student.email].some(value => value?.toLowerCase().includes(q)))
+    );
+  });
 
-  searchQuery = '';
-  statusFilter = 'ALL';
-  notification = '';
-
-  selectedStudentForEnroll: StudentAdminItem | null = null;
+  readonly selectedStudentForEnroll = signal<StudentAdminItem | null>(null);
   selectedBatchId: number | null = null;
 
   ngOnInit(): void {
-    this.loadStudents();
-    this.adminApi.getBatches().subscribe({
-      next: (batches) => {
-        this.availableBatches = batches;
-      }
-    });
+    this.refreshData();
   }
 
-  loadStudents(): void {
+  refreshData(): void {
+    this.loadFailed.set(false);
     this.adminApi.getStudents().subscribe({
-      next: (data) => {
-        this.students = data;
-        this.applyFilters();
-      }
+      next: data => this.students.set(data),
+      error: () => this.loadFailed.set(true)
     });
   }
 
-  applyFilters(): void {
-    const q = this.searchQuery.toLowerCase().trim();
-    this.filteredStudents = this.students.filter(s => {
-      const matchQuery = !q ||
-        s.fullName.toLowerCase().includes(q) ||
-        s.studentNumber.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q);
-      const matchStatus = this.statusFilter === 'ALL' || s.status === this.statusFilter;
-      return matchQuery && matchStatus;
-    });
+  private updateStudent(id: number, changes: Partial<StudentAdminItem>): void {
+    this.students.update(rows => rows && rows.map(row => row.id === id ? { ...row, ...changes } : row));
   }
 
   toggleStatus(student: StudentAdminItem): void {
     const nextStatus = student.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     this.adminApi.toggleStudentStatus(student.id, nextStatus).subscribe({
       next: () => {
-        student.status = nextStatus;
-        this.notification = `Student ${student.fullName} status updated to ${nextStatus}.`;
-        setTimeout(() => this.notification = '', 3500);
+        this.updateStudent(student.id, { status: nextStatus });
+        this.notification.set(`Student ${student.fullName} status updated to ${nextStatus}.`);
+        setTimeout(() => this.notification.set(''), 3500);
       }
     });
   }
 
   openEnrollModal(student: StudentAdminItem): void {
-    this.selectedStudentForEnroll = student;
+    this.selectedStudentForEnroll.set(student);
     this.selectedBatchId = null;
+    if (this.availableBatches() === undefined) this.loadBatches();
+  }
+
+  loadBatches(): void {
+    this.availableBatches.set(null);
+    this.adminApi.getBatches().subscribe({
+      next: batches => this.availableBatches.set(batches),
+      error: () => this.availableBatches.set(undefined)
+    });
   }
 
   closeEnrollModal(): void {
-    this.selectedStudentForEnroll = null;
+    this.selectedStudentForEnroll.set(null);
     this.selectedBatchId = null;
   }
 
   confirmEnrollment(): void {
-    if (!this.selectedStudentForEnroll || !this.selectedBatchId) return;
-
-    const student = this.selectedStudentForEnroll;
-    const batch = this.availableBatches.find(b => b.id === this.selectedBatchId);
+    const student = this.selectedStudentForEnroll();
+    if (!student || !this.selectedBatchId) return;
+    const batch = this.availableBatches()?.find(b => b.id === this.selectedBatchId);
 
     this.adminApi.enrollStudent(student.id, this.selectedBatchId).subscribe({
       next: () => {
-        student.enrolledBatchesCount += 1;
-        this.notification = `Student ${student.fullName} successfully enrolled into batch "${batch?.name}".`;
+        this.updateStudent(student.id, { enrolledBatchesCount: student.enrolledBatchesCount + 1 });
+        this.notification.set(`Student ${student.fullName} successfully enrolled into batch "${batch?.name}".`);
         this.closeEnrollModal();
-        setTimeout(() => this.notification = '', 4000);
+        setTimeout(() => this.notification.set(''), 4000);
       }
     });
   }
 }
-

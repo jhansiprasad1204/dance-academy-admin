@@ -27,6 +27,12 @@ import {
   AuditLogAdminItem
 } from '../models/admin.models';
 
+type DanceStyleResponse = Omit<DanceStyleAdminItem, 'originRegion'> & { origin: string };
+
+function toDanceStyle({ origin, ...style }: DanceStyleResponse): DanceStyleAdminItem {
+  return { ...style, originRegion: origin };
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -93,14 +99,17 @@ export class AdminApiService {
 
   // M4: Dance Styles
   getDanceStyles(): Observable<DanceStyleAdminItem[]> {
-    return this.http.post<ApiResponse<DanceStyleAdminItem[]>>(`${this.base}/dance-styles/list`, null).pipe(
-      map(res => res.data)
+    return this.http.post<ApiResponse<DanceStyleResponse[]>>(`${this.base}/dance-styles/list`, null).pipe(
+      map(res => res.data.map(toDanceStyle))
     );
   }
 
-  saveDanceStyle(data: Partial<DanceStyleAdminItem>): Observable<void> {
-    return this.http.post<ApiResponse<void>>(`${this.base}/dance-styles`, data).pipe(
-      map(() => void 0)
+  saveDanceStyle(data: Pick<DanceStyleAdminItem, 'name' | 'slug' | 'originRegion' | 'description' | 'difficultyLevel'>): Observable<DanceStyleAdminItem> {
+    const { originRegion, ...fields } = data;
+    return this.http.post<ApiResponse<DanceStyleResponse>>(`${this.base}/dance-styles`, {
+      ...fields, origin: originRegion, isActive: true
+    }).pipe(
+      map(res => toDanceStyle(res.data))
     );
   }
 
@@ -307,12 +316,12 @@ export class AdminApiService {
     return this.http.post<ApiResponse<any[]>>(`${this.base}/enquiries`, null).pipe(
       map(res => (res.data || []).map((e: any) => ({
         id: e.id,
-        fullName: e.fullName || e.name,
+        fullName: e.applicantName || e.fullName || e.name,
         email: e.email,
         phone: e.phone,
         enquiryType: e.enquiryType || 'ADMISSION',
         message: e.message || e.notes,
-        preferredStyle: e.preferredStyle || 'Bharatanatyam',
+        preferredStyle: e.preferredStyle,
         status: e.status || 'NEW',
         createdAt: e.createdAt
       })))

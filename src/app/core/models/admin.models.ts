@@ -62,7 +62,8 @@ export interface DanceStyleAdminItem {
   slug: string;
   originRegion: string;
   description: string;
-  activeBatchesCount: number;
+  difficultyLevel: string;
+  activeBatchesCount?: number;
   isActive: boolean;
 }
 
@@ -175,11 +176,11 @@ export interface GalleryAdminMedia {
   id: number;
   title: string;
   mediaType: 'IMAGE' | 'VIDEO';
-  mediaUrl: string;
+  mediaKey: string;
+  altText: string;
   category: string;
   description?: string;
-  isFeatured: boolean;
-  status: 'PUBLISHED' | 'DRAFT';
+  publicationStatus: 'PUBLISHED' | 'DRAFT';
   uploadDate: string;
 }
 

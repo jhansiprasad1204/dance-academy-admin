@@ -22,6 +22,8 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "sourceMap": false,
+            "namedChunks": false,
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "assets": [
@@ -49,10 +51,16 @@
               ],
               "outputHashing": "all"
             },
+            "local": {
+              "fileReplacements": [{ "replace": "src/environments/environment.ts", "with": "src/environments/environment.prod.ts" }],
+              "outputHashing": "all",
+              "optimization": { "scripts": true, "styles": true, "fonts": false },
+              "extractLicenses": false
+            },
             "development": {
+              "fileReplacements": [{ "replace": "src/environments/environment.ts", "with": "src/environments/environment.prod.ts" }],
               "optimization": false,
-              "extractLicenses": false,
-              "sourceMap": true
+              "extractLicenses": false
             }
           },
           "defaultConfiguration": "production"
@@ -60,9 +68,16 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "port": 4202
+            "port": 4202,
+            "proxyConfig": "proxy.conf.json",
+            "hmr": false
           },
           "configurations": {
+            "local": {
+              "buildTarget": "dance-academy-admin:build:local",
+              "prebundle": false,
+              "liveReload": false
+            },
             "production": {
               "buildTarget": "dance-academy-admin:build:production"
             },
@@ -70,7 +85,7 @@
               "buildTarget": "dance-academy-admin:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "local"
         }
       }
     }

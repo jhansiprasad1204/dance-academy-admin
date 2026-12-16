@@ -1,8 +1,9 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/admin.models';
+import { AttendanceFilter } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-reports-admin',
@@ -15,14 +16,14 @@ import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/adm
           <h1>Academy Attendance Analytics & Reports</h1>
           <p class="subtitle">Module 15 — Cross-batch attendance metrics, Guru-Shishya compliance rates, and raw CSV ledger exports</p>
         </div>
-        <button class="btn btn-primary" (click)="exportCsv()" [disabled]="exporting">
-          <span *ngIf="!exporting">📥 Export Attendance CSV</span>
-          <span *ngIf="exporting">Generating CSV...</span>
+        <button class="btn btn-primary" (click)="exportCsv()" [disabled]="exporting()">
+          <span *ngIf="!exporting()">📥 Export Attendance CSV</span>
+          <span *ngIf="exporting()">Generating CSV...</span>
         </button>
       </div>
 
-      <div *ngIf="notification" class="alert-box success">
-        {{ notification }}
+      <div *ngIf="notification()" role="status" class="alert-box success">
+        {{ notification() }}
       </div>
 
       <!-- Date Filter Bar -->
@@ -47,7 +48,7 @@ import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/adm
               <option value="Mohiniyattam">Mohiniyattam</option>
             </select>
           </div>
-          <button class="btn btn-gold" (click)="refreshMetrics()" [disabled]="loading">
+          <button class="btn btn-gold" (click)="refreshData()" [disabled]="report.isLoading()">
             Apply Filters
           </button>
         </div>
@@ -57,104 +58,116 @@ import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/adm
       </div>
 
       <!-- Analytics Cards -->
-      <div class="metrics-grid" *ngIf="summary as summary">
-        <div class="metric-card compliance-card">
-          <div class="metric-header">
-            <span class="metric-title">Compliance Rate</span>
-            <span class="metric-badge" [class.badge-pass]="summary.complianceRate >= 80" [class.badge-warn]="summary.complianceRate < 80">
-              {{ summary.complianceRate >= 80 ? 'Threshold Met' : 'Below 80% Target' }}
-            </span>
+      @if (report.isLoading()) {
+        <p role="status">Loading attendance report…</p>
+      } @else if (report.error()) {
+        <div role="alert">
+          Unable to load attendance report. Check the dates and try again.
+          <button type="button" class="btn btn-secondary btn-sm" (click)="refreshData()">Retry</button>
+        </div>
+      } @else if (report.value(); as summary) {
+        <div class="metrics-grid">
+          <div class="metric-card compliance-card">
+            <div class="metric-header">
+              <span class="metric-title">Compliance Rate</span>
+              <span class="metric-badge" [class.badge-pass]="summary.complianceRate >= 80" [class.badge-warn]="summary.complianceRate < 80">
+                {{ summary.complianceRate >= 80 ? 'Threshold Met' : 'Below 80% Target' }}
+              </span>
+            </div>
+            <div class="metric-main-value">
+              {{ summary.complianceRate }}<span class="pct-sign">%</span>
+            </div>
+            <div class="compliance-bar-wrapper">
+              <div class="compliance-bar" [style.width.%]="summary.complianceRate"></div>
+            </div>
+            <div class="metric-footer">Target minimum: 80.0% for certificate issuance</div>
           </div>
-          <div class="metric-main-value">
-            {{ summary.complianceRate }}<span class="pct-sign">%</span>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-title">Total Records</span>
+              <span class="metric-icon">📋</span>
+            </div>
+            <div class="metric-val text-charcoal">{{ summary.totalRecords | number }}</div>
+            <div class="metric-sub">Across all batches & sessions</div>
           </div>
-          <div class="compliance-bar-wrapper">
-            <div class="compliance-bar" [style.width.%]="summary.complianceRate"></div>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-title">Present Marks</span>
+              <span class="metric-icon">✅</span>
+            </div>
+            <div class="metric-val text-success">{{ summary.presentCount | number }}</div>
+            <div class="metric-sub">{{ calculatePct(summary.presentCount, summary.totalRecords) }}% of marked sessions</div>
           </div>
-          <div class="metric-footer">Target minimum: 80.0% for certificate issuance</div>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-title">Absences</span>
+              <span class="metric-icon">❌</span>
+            </div>
+            <div class="metric-val text-danger">{{ summary.absentCount | number }}</div>
+            <div class="metric-sub">{{ calculatePct(summary.absentCount, summary.totalRecords) }}% unexcused absences</div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-title">Late / Excused</span>
+              <span class="metric-icon">⏳</span>
+            </div>
+            <div class="metric-val text-warning">{{ (summary.lateCount + summary.excusedCount) | number }}</div>
+            <div class="metric-sub">{{ summary.lateCount }} late, {{ summary.excusedCount }} excused</div>
+          </div>
         </div>
 
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">Total Records</span>
-            <span class="metric-icon">📋</span>
+        <!-- Style-Wise Breakdown Table -->
+        <div class="table-card">
+          <div class="table-header-row">
+            <h2>Dance Style Attendance Performance</h2>
+            <span class="table-sub">Live aggregate breakdown across active disciplines</span>
           </div>
-          <div class="metric-val text-charcoal">{{ summary.totalRecords | number }}</div>
-          <div class="metric-sub">Across all batches & sessions</div>
-        </div>
-
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">Present Marks</span>
-            <span class="metric-icon">✅</span>
-          </div>
-          <div class="metric-val text-success">{{ summary.presentCount | number }}</div>
-          <div class="metric-sub">{{ calculatePct(summary.presentCount) }}% of marked sessions</div>
-        </div>
-
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">Absences</span>
-            <span class="metric-icon">❌</span>
-          </div>
-          <div class="metric-val text-danger">{{ summary.absentCount | number }}</div>
-          <div class="metric-sub">{{ calculatePct(summary.absentCount) }}% unexcused absences</div>
-        </div>
-
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">Late / Excused</span>
-            <span class="metric-icon">⏳</span>
-          </div>
-          <div class="metric-val text-warning">{{ (summary.lateCount + summary.excusedCount) | number }}</div>
-          <div class="metric-sub">{{ summary.lateCount }} late, {{ summary.excusedCount }} excused</div>
-        </div>
-      </div>
-
-      <!-- Style-Wise Breakdown Table -->
-      <div class="table-card" *ngIf="summary as summary">
-        <div class="table-header-row">
-          <h2>Dance Style Attendance Performance</h2>
-          <span class="table-sub">Live aggregate breakdown across active disciplines</span>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Classical Style</th>
-                <th>Batches with records</th>
-                <th>Students marked</th>
-                <th>Sessions Held</th>
-                <th>Attendance Rate</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let row of summary.styleBreakdown">
-                <td>
-                  <strong class="style-name">{{ row.name }}</strong>
-                </td>
-                <td>{{ row.batches }} Batches</td>
-                <td>{{ row.students }} Shishyas</td>
-                <td>{{ row.sessions }} Sessions</td>
-                <td>
-                  <div class="rate-cell">
-                    <div class="mini-bar-bg">
-                      <div class="mini-bar-fill" [style.width.%]="row.rate"></div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Classical Style</th>
+                  <th>Batches with records</th>
+                  <th>Students marked</th>
+                  <th>Sessions Held</th>
+                  <th>Attendance Rate</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of summary.styleBreakdown">
+                  <td>
+                    <strong class="style-name">{{ row.name }}</strong>
+                  </td>
+                  <td>{{ row.batches }} Batches</td>
+                  <td>{{ row.students }} Shishyas</td>
+                  <td>{{ row.sessions }} Sessions</td>
+                  <td>
+                    <div class="rate-cell">
+                      <div class="mini-bar-bg">
+                        <div class="mini-bar-fill" [style.width.%]="row.rate"></div>
+                      </div>
+                      <strong>{{ row.rate }}%</strong>
                     </div>
-                    <strong>{{ row.rate }}%</strong>
-                  </div>
-                </td>
-                <td>
-                  <span class="badge" [class.badge-active]="row.rate >= 80" [class.badge-danger]="row.rate < 80">
-                    {{ row.rate >= 80 ? 'EXCELLENT' : 'MONITORING' }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  </td>
+                  <td>
+                    <span class="badge" [class.badge-active]="row.rate >= 80" [class.badge-danger]="row.rate < 80">
+                      {{ row.rate >= 80 ? 'EXCELLENT' : 'MONITORING' }}
+                    </span>
+                  </td>
+                </tr>
+                @if (!summary.styleBreakdown.length) {
+                  <tr><td colspan="6" role="status">No attendance records for these filters.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: [`
@@ -336,18 +349,20 @@ import { AttendanceFilter, AttendanceReportSummary } from '../../core/models/adm
     }
   `]
 })
-export class ReportsAdminComponent implements OnInit {
-  private adminApi = inject(AdminApiService);
+export class ReportsAdminComponent {
+  private readonly adminApi = inject(AdminApiService);
 
-  private cdr = inject(ChangeDetectorRef);
   startDate = '';
   endDate = '';
   selectedStyle = 'ALL';
-  exporting = false;
-  notification = '';
+  readonly exporting = signal(false);
+  readonly notification = signal('');
 
-  summary?: AttendanceReportSummary;
-  loading = false;
+  private readonly appliedFilters = signal<AttendanceFilter>({});
+  readonly report = rxResource({
+    params: this.appliedFilters,
+    stream: ({ params }) => this.adminApi.getAttendanceReportSummary(params)
+  });
 
   private filters(): AttendanceFilter {
     return {
@@ -357,39 +372,21 @@ export class ReportsAdminComponent implements OnInit {
     };
   }
 
-  ngOnInit(): void {
-    this.refreshMetrics();
+  refreshData(): void {
+    this.notification.set('');
+    this.appliedFilters.set(this.filters());
   }
 
-  refreshMetrics(): void {
-    this.loading = true;
-    this.notification = '';
-    this.adminApi.getAttendanceReportSummary(this.filters()).subscribe({
-      next: (res) => {
-        this.summary = res;
-        this.loading = false;
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.summary = undefined;
-        this.loading = false;
-        this.notification = 'Unable to load attendance. Check the dates and try again.';
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  calculatePct(count: number): number {
-    if (!this.summary?.totalRecords) return 0;
-    return Math.round((count / this.summary.totalRecords) * 1000) / 10;
+  calculatePct(count: number, total: number): number {
+    return total ? Math.round((count / total) * 1000) / 10 : 0;
   }
 
   exportCsv(): void {
-    this.exporting = true;
+    this.exporting.set(true);
     const filter = this.filters();
     this.adminApi.downloadAttendanceCsv(filter).subscribe({
       next: (blob) => {
-        this.exporting = false;
+        this.exporting.set(false);
         const url = window.URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
@@ -397,13 +394,11 @@ export class ReportsAdminComponent implements OnInit {
         anchor.click();
         window.URL.revokeObjectURL(url);
 
-        this.notification = 'Attendance CSV export downloaded successfully.';
-        this.cdr.markForCheck();
+        this.notification.set('Attendance CSV export downloaded successfully.');
       },
       error: () => {
-        this.exporting = false;
-        this.notification = 'Unable to generate CSV report. Please try again.';
-        this.cdr.markForCheck();
+        this.exporting.set(false);
+        this.notification.set('Unable to generate CSV report. Please try again.');
       }
     });
   }
