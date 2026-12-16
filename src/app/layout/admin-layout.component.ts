@@ -269,6 +269,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
             <a
               href="http://localhost:4200"
               target="_blank"
+              rel="noopener noreferrer"
               class="nav-shortcut-link"
               title="Open Public Website"
             >
@@ -277,6 +278,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
             <a
               href="http://localhost:4201"
               target="_blank"
+              rel="noopener noreferrer"
               class="nav-shortcut-link"
               title="Open Student Portal"
             >

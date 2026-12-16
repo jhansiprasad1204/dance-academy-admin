@@ -82,7 +82,8 @@ export class AdminAuthService {
   }
 
   logout(): void {
-    this.http.post(this.base + '/logout', {}).subscribe({ error: () => {} });
+    const refreshToken = sessionStorage.getItem(REFRESH);
+    this.http.post(this.base + '/logout', refreshToken ? { refreshToken } : {}).subscribe({ error: () => {} });
     this.clearSession();
     void this.router.navigateByUrl('/login', { replaceUrl: true });
   }
