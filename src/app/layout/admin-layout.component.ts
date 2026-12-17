@@ -56,7 +56,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
           </a>
 
           <!-- Faculty Instructor Specific Navigation -->
-          <ng-container *ngIf="isInstructor && !isAcademyAdmin">
+          <ng-container *ngIf="isInstructor">
             <div class="nav-heading">FACULTY DESK</div>
             <a
               routerLink="/my-classes"
@@ -74,7 +74,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
               <span class="icon">🗓️</span>
               <span>My Teaching Schedule</span>
             </a>
-            <a
+            <a *ngIf="!isAcademyAdmin"
               routerLink="/attendance-marking"
               routerLinkActive="active"
               (click)="closeOnMobile()"

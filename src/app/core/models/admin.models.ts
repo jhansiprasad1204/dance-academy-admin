@@ -44,13 +44,22 @@ export interface StudentAdminItem {
   attendancePercentage: number;
 }
 
-export interface InstructorAdminItem {
+export interface InstructorProfileEdit {
+  fullName: string;
+  specialization: string;
+  qualifications: string;
+  yearsOfExperience: number;
+  biography: string;
+  isPublicFeatured: boolean;
+}
+
+export interface InstructorAdminItem extends InstructorProfileEdit {
+  superAdmin: boolean;
+  promotionAvailable: boolean;
   id: number;
   employeeNumber: string;
-  fullName: string;
   email: string;
   phone: string;
-  bio?: string;
   danceStyles: string[];
   status: 'ACTIVE' | 'ON_LEAVE' | 'INACTIVE';
   assignedBatchesCount: number;

@@ -1,3 +1,4 @@
+import { MediaPreviewComponent, youtubeId } from '../../shared/media-preview.component';
 import { Component, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -8,7 +9,7 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
 @Component({
   selector: 'app-gallery-admin',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [MediaPreviewComponent, CommonModule, ReactiveFormsModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
@@ -38,12 +39,7 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
         <div class="gallery-grid">
           <div *ngFor="let item of gallery.value(); trackBy: mediaId" class="media-card">
             <div class="media-preview-box">
-              @if (item.mediaType === 'IMAGE' && isPreviewUrl(item.mediaKey)) {
-                <img [src]="item.mediaKey" [alt]="item.altText || item.title" class="preview-img" loading="lazy" decoding="async" />
-              } @else {
-                <span class="media-key">{{ item.mediaKey }}</span>
-              }
-              <span class="type-badge">{{ item.mediaType }}</span>
+              <app-media-preview [mediaKey]="item.mediaKey" [video]="item.mediaType === 'VIDEO'" [alt]="item.altText || item.title"/>
             </div>
 
             <div class="media-body">
@@ -94,8 +90,11 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
             </div>
 
             <div class="form-group">
-              <label for="mediaUrl">Media Image / Video URL *</label>
-              <input id="mediaUrl" type="url" formControlName="mediaUrl" placeholder="https://..." />
+              <label for="mediaUrl">HTTPS image, YouTube or video URL</label>
+              <input [readOnly]="!!file" id="mediaUrl" type="url" formControlName="mediaUrl" placeholder="https://..." />
+              <label for="file">Or choose a local image, MP4 or WebM (up to 50 MB)</label>
+              <input id="file" #upload type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm"
+                (change)="file = upload.files?.item(0) ?? null; mediaForm.patchValue({mediaUrl: ''})">
             </div>
 
             <div class="form-group">
@@ -104,7 +103,7 @@ import { GalleryAdminMedia } from '../../core/models/admin.models';
             </div>
 
             <div class="modal-actions">
-              <button type="submit" class="btn btn-primary" [disabled]="mediaForm.invalid">
+              <button type="submit" class="btn btn-primary" [disabled]="mediaForm.invalid || saving() || (!file && !mediaForm.value.mediaUrl)">
                 Upload & Publish
               </button>
               <button type="button" class="btn btn-secondary" (click)="closeAddModal()">
@@ -146,7 +145,7 @@ export class GalleryAdminComponent {
     title: ['', [Validators.required]],
     mediaType: ['IMAGE', [Validators.required]],
     category: ['Festivals', [Validators.required]],
-    mediaUrl: ['https://images.unsplash.com/photo-1547153760-18fc86324498', [Validators.required]],
+    mediaUrl: [''],
     description: ['']
   });
 
@@ -154,24 +153,33 @@ export class GalleryAdminComponent {
     this.gallery.reload();
   }
 
-  isPreviewUrl(key: string): boolean {
-    return /^(https?:\/\/|\/(?!\/))/i.test(key);
-  }
+  file: File | null = null;
+  readonly saving = signal(false);
 
   openAddModal(): void {
+    this.file = null;
+    this.mediaForm.reset({mediaType:'IMAGE', category:'Festivals', mediaUrl:''});
     this.showAddModal = true;
   }
 
   closeAddModal(): void {
-    this.showAddModal = false;
+    if (!this.saving()) this.showAddModal = false;
   }
 
   onSaveMedia(): void {
-    if (this.mediaForm.invalid) return;
-
+    if (this.mediaForm.invalid || this.saving()) return;
     const { mediaUrl, ...media } = this.mediaForm.value;
-    this.adminApi.addGalleryItem({ ...media, mediaKey: mediaUrl, altText: media.title }).subscribe({
+    const key = mediaUrl?.trim() ?? '';
+    if (this.file && this.file.size > 50 * 1024 * 1024) return alert('Please choose a file smaller than 50 MB.');
+    if (!this.file && !youtubeId(key) && !/^https:\/\//i.test(key)) return alert('Enter an HTTPS URL or choose a file.');
+    if (youtubeId(key) || /\.(mp4|webm)(\?|$)/i.test(key)) media.mediaType = 'VIDEO';
+    this.saving.set(true);
+    const request = this.file ? this.adminApi.uploadGallery(this.file, media) :
+      this.adminApi.addGalleryItem({ ...media, mediaKey: key, altText: media.title });
+    request.subscribe({
+      error: () => this.saving.set(false),
       next: (item) => {
+        this.saving.set(false);
         this.gallery.update(items => [item, ...(items ?? [])]);
         this.notification.set(`Gallery asset "${item.title}" added successfully.`);
         this.closeAddModal();

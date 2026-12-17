@@ -1,20 +1,22 @@
+import { CreateRecordComponent, RemoveRecordComponent } from '../../shared/record-actions.component';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
-import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models';
+import { StudentAdminItem } from '../../core/models/admin.models';
 
 @Component({
   selector: 'app-student-management',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CreateRecordComponent, RemoveRecordComponent, CommonModule, FormsModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
         <div>
           <h1>Student Directory & Admissions</h1>
-          <p class="subtitle">Module 2 — Search, Filter, Status Management & Cohort Enrollment Desk</p>
+          <p class="subtitle">Module 2 — Search, Filter, Status Management & Admissions</p>
         </div>
+        <app-create-record resource="students" label="student" (saved)="refreshData()"/>
       </div>
 
       <div *ngIf="notification()" class="alert-box success" role="status">
@@ -70,11 +72,11 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
                     <span class="student-contact">{{ student.email }} &bull; {{ student.phone }}</span>
                   </td>
                   <td>
-                    <span class="batches-count">{{ student.enrolledBatchesCount }} Cohort(s)</span>
+                    <span class="batches-count">{{ student.enrolledBatchesCount == null ? '-' : student.enrolledBatchesCount + ' Cohort(s)' }}</span>
                   </td>
                   <td>
                     <strong [class.text-danger]="student.attendancePercentage < 80" [class.text-success]="student.attendancePercentage >= 80">
-                      {{ student.attendancePercentage }}%
+                      {{ student.attendancePercentage == null ? '-' : student.attendancePercentage + '%' }}
                     </strong>
                   </td>
                   <td>
@@ -89,14 +91,12 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
                   </td>
                   <td>{{ student.enrollmentDate | date:'mediumDate' }}</td>
                   <td class="cell-actions">
-                    <button class="btn btn-secondary btn-sm" (click)="openEnrollModal(student)">
-                      ➕ Enroll in Batch
-                    </button>
+                    <app-remove-record resource="students" [recordId]="student.id" [name]="student.fullName" (removed)="refreshData()"/>
                     <button
                       class="btn btn-sm"
                       [class.btn-danger]="student.status === 'ACTIVE'"
                       [class.btn-success]="student.status !== 'ACTIVE'"
-                      (click)="toggleStatus(student)"
+                      [disabled]="updating() !== null" (click)="toggleStatus(student)"
                     >
                       {{ student.status === 'ACTIVE' ? 'Suspend' : 'Activate' }}
                     </button>
@@ -123,44 +123,6 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
         </div>
       </div>
 
-      <!-- Enroll in Batch Modal -->
-      <div *ngIf="selectedStudentForEnroll() as selected" class="modal-backdrop" (click)="closeEnrollModal()">
-        <div class="modal-card" (click)="$event.stopPropagation()">
-          <button class="modal-close-btn" (click)="closeEnrollModal()">&times;</button>
-          <div class="modal-header">
-            <h3>Enroll Student into Class Cohort</h3>
-            <p class="modal-sub">Student: <strong>{{ selected.fullName }}</strong> ({{ selected.studentNumber }})</p>
-          </div>
-
-          <div class="modal-body">
-            <div class="form-group">
-              <label for="batchSelect">Select Active Batch *</label>
-              @if (availableBatches(); as batches) {
-                <select id="batchSelect" [(ngModel)]="selectedBatchId" [disabled]="!batches.length">
-                  <option [ngValue]="null">{{ batches.length ? '-- Choose Cohort Batch --' : 'No batches available' }}</option>
-                  <option *ngFor="let b of batches" [ngValue]="b.id">
-                    {{ b.name }} ({{ b.danceStyleName }} &bull; {{ b.instructorName }} &bull; {{ b.schedule }})
-                  </option>
-                </select>
-              } @else if (availableBatches() === null) {
-                <span role="status">Loading batches…</span>
-              } @else {
-                <span role="alert">Unable to load batches.</span>
-                <button class="btn btn-secondary btn-sm" (click)="loadBatches()">Retry</button>
-              }
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button class="btn btn-primary" (click)="confirmEnrollment()" [disabled]="!selectedBatchId">
-              Confirm Batch Enrollment
-            </button>
-            <button class="btn btn-secondary" (click)="closeEnrollModal()">
-              Cancel
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   `,
   styles: [`
@@ -343,38 +305,6 @@ import { StudentAdminItem, BatchAdminItem } from '../../core/models/admin.models
       .text-success { color: #166534; }
     }
 
-    .modal-sub {
-      font-size: 0.85rem;
-      color: #6b7280;
-      margin-top: 0.25rem;
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-      margin: 1rem 0;
-
-      label {
-        font-size: 0.85rem;
-        font-weight: 600;
-      }
-
-      select {
-        padding: 0.65rem 0.85rem;
-        border-radius: 6px;
-        border: 1px solid #d1d5db;
-        font-size: 0.9rem;
-      }
-    }
-
-    .modal-footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-      padding-top: 1rem;
-      border-top: 1px solid #e5e7eb;
-    }
   `]
 })
 export class StudentManagementComponent implements OnInit {
@@ -382,7 +312,6 @@ export class StudentManagementComponent implements OnInit {
 
   readonly students = signal<StudentAdminItem[] | null>(null);
   readonly loadFailed = signal(false);
-  readonly availableBatches = signal<BatchAdminItem[] | null | undefined>(undefined);
   readonly searchQuery = signal('');
   readonly statusFilter = signal('ALL');
   readonly notification = signal('');
@@ -395,8 +324,7 @@ export class StudentManagementComponent implements OnInit {
     );
   });
 
-  readonly selectedStudentForEnroll = signal<StudentAdminItem | null>(null);
-  selectedBatchId: number | null = null;
+  readonly updating = signal<number | null>(null);
 
   ngOnInit(): void {
     this.refreshData();
@@ -415,9 +343,13 @@ export class StudentManagementComponent implements OnInit {
   }
 
   toggleStatus(student: StudentAdminItem): void {
+    if (this.updating() !== null) return;
+    this.updating.set(student.id);
     const nextStatus = student.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     this.adminApi.toggleStudentStatus(student.id, nextStatus).subscribe({
+      error: () => this.updating.set(null),
       next: () => {
+        this.updating.set(null);
         this.updateStudent(student.id, { status: nextStatus });
         this.notification.set(`Student ${student.fullName} status updated to ${nextStatus}.`);
         setTimeout(() => this.notification.set(''), 3500);
@@ -425,37 +357,4 @@ export class StudentManagementComponent implements OnInit {
     });
   }
 
-  openEnrollModal(student: StudentAdminItem): void {
-    this.selectedStudentForEnroll.set(student);
-    this.selectedBatchId = null;
-    if (this.availableBatches() === undefined) this.loadBatches();
-  }
-
-  loadBatches(): void {
-    this.availableBatches.set(null);
-    this.adminApi.getBatches().subscribe({
-      next: batches => this.availableBatches.set(batches),
-      error: () => this.availableBatches.set(undefined)
-    });
-  }
-
-  closeEnrollModal(): void {
-    this.selectedStudentForEnroll.set(null);
-    this.selectedBatchId = null;
-  }
-
-  confirmEnrollment(): void {
-    const student = this.selectedStudentForEnroll();
-    if (!student || !this.selectedBatchId) return;
-    const batch = this.availableBatches()?.find(b => b.id === this.selectedBatchId);
-
-    this.adminApi.enrollStudent(student.id, this.selectedBatchId).subscribe({
-      next: () => {
-        this.updateStudent(student.id, { enrolledBatchesCount: student.enrolledBatchesCount + 1 });
-        this.notification.set(`Student ${student.fullName} successfully enrolled into batch "${batch?.name}".`);
-        this.closeEnrollModal();
-        setTimeout(() => this.notification.set(''), 4000);
-      }
-    });
-  }
 }

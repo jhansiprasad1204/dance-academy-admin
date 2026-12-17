@@ -230,3 +230,16 @@ a {
   }
 }
 
+
+.record-dialog {
+  margin: auto; border: 0; border-radius: 14px; padding: 1.5rem; width: min(94vw, 560px);
+  max-height: 88dvh; color: #420e16; box-shadow: 0 1rem 4rem #0003;
+  &::backdrop { background: #18030999; }
+  form { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+  h2, footer, fieldset { grid-column: 1 / -1; }
+  label { display: grid; gap: 0.35rem; min-width: 0; font-size: .9rem; font-weight: 600; }
+  input:not([type=checkbox]), select { padding: .6rem; min-width: 0; border: 1px solid #c6bcb9; border-radius: 6px; font: inherit; }
+  fieldset, footer { display: flex; gap: .75rem; flex-wrap: wrap; }
+  fieldset { border: 1px solid #c6bcb9; border-radius: 6px; padding: .7rem; }
+  footer { justify-content: end; }
+}

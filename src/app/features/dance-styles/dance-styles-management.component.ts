@@ -1,3 +1,4 @@
+import { RemoveRecordComponent } from '../../shared/record-actions.component';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -7,7 +8,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
 @Component({
   selector: 'app-dance-styles-management',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [RemoveRecordComponent, CommonModule, ReactiveFormsModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
@@ -49,6 +50,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
             <p class="desc">{{ style.description }}</p>
 
             <div class="style-card-footer">
+              <app-remove-record resource="dance-styles" [recordId]="style.id" [name]="style.name" (removed)="refreshData()"/>
               <span *ngIf="style.activeBatchesCount != null" class="batches-info">
                 Active Cohorts: <strong>{{ style.activeBatchesCount }} Batches</strong>
               </span>

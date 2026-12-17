@@ -1,3 +1,4 @@
+import { CreateRecordComponent, RemoveRecordComponent } from '../../shared/record-actions.component';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -6,7 +7,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
 @Component({
   selector: 'app-batch-management',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CreateRecordComponent, RemoveRecordComponent, CommonModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
@@ -14,6 +15,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
           <h1>Class Batches & Cohorts</h1>
           <p class="subtitle">Module 5 — Studio Allocation, Capacity Thresholds, Assigned Gurus & Weekly Schedules</p>
         </div>
+        <app-create-record resource="classes" label="batch" (saved)="refreshData()"/>
       </div>
 
       @if (batches.isLoading()) {
@@ -37,7 +39,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
                   <th>Studio Room</th>
                   <th>Weekly Schedule</th>
                   <th>Enrollment Capacity</th>
-                  <th>Status</th>
+                  <th>Status</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -69,6 +71,7 @@ import { AdminApiService } from '../../core/services/admin-api.service';
                   <td>
                     <span class="badge badge-active">{{ b.status }}</span>
                   </td>
+                  <td><app-remove-record resource="classes" [recordId]="b.id" [name]="b.name" (removed)="refreshData()"/></td>
                 </tr>
               </tbody>
             </table>

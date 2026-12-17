@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -22,6 +24,22 @@ import { BatchAdminItem } from '../../core/models/admin.models';
           🔄 Refresh Batches
         </button>
       </div>
+
+      <button class="btn btn-secondary" (click)="showRequests.set(!showRequests())">Enrollment requests</button>
+      @if (showRequests()) {
+        @if (requests.isLoading()) { <p>Loading requests...</p> }
+        @else if (requests.error()) { <button (click)="requests.reload()">Retry loading requests</button> }
+        @else {
+          @for (row of requests.value(); track row.id) {
+            <article class="batch-card">
+              <strong>{{ row.student.fullName }} ({{ row.student.studentNumber }})</strong>
+              <p>{{ row.danceClass.name }} / {{ row.danceClass.batchName }} &bull; {{ row.danceClass.scheduleSummary }}</p>
+              <button class="btn btn-primary" [disabled]="saving()" (click)="decide(row.id, 'approve')">Approve</button>
+              <button class="btn btn-secondary" [disabled]="saving()" (click)="decide(row.id, 'reject')">Decline</button>
+            </article>
+          } @empty { <p>No pending requests.</p> }
+        }
+      }
 
       <div *ngIf="loading" class="empty-state">
         <div class="spinner"></div>
@@ -217,7 +235,23 @@ export class MyClassesInstructorComponent implements OnInit {
     this.refreshData();
   }
 
+  readonly showRequests = signal(false);
+  readonly saving = signal(false);
+  readonly requests = rxResource({
+    params: () => this.showRequests() ? true : undefined,
+    stream: () => this.adminApi.getRequests()
+  });
+
+  decide(id: number, action: 'approve' | 'reject') {
+    this.saving.set(true);
+    this.adminApi.decide(id, action).subscribe({
+      next: () => { this.saving.set(false); this.refreshData(); },
+      error: () => this.saving.set(false)
+    });
+  }
+
   refreshData(): void {
+    if (this.showRequests()) this.requests.reload();
     this.loading = true;
     this.adminApi.getMyClasses().subscribe({
       next: (res) => {

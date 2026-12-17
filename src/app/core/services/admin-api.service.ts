@@ -7,6 +7,7 @@ import {
   AdminDashboardMetrics,
   StudentAdminItem,
   InstructorAdminItem,
+  InstructorProfileEdit,
   DanceStyleAdminItem,
   BatchAdminItem,
   ClassSessionAdminItem,
@@ -61,8 +62,8 @@ export class AdminApiService {
           dob: s.dateOfBirth,
           status: s.status || 'ACTIVE',
           enrollmentDate: s.enrollmentDate,
-          enrolledBatchesCount: s.enrolledBatchesCount || 1,
-          attendancePercentage: s.attendancePercentage || 92.5
+          enrolledBatchesCount: s.enrolledBatchesCount ?? null,
+          attendancePercentage: s.attendancePercentage ?? null
         }));
       })
     );
@@ -74,10 +75,27 @@ export class AdminApiService {
     );
   }
 
-  enrollStudent(studentId: number, batchId: number): Observable<void> {
-    return this.http.post<ApiResponse<void>>(`${this.base}/students/${studentId}/enroll`, {}, { params: { classId: batchId } }).pipe(
-      map(() => void 0)
-    );
+  createRecord(resource: 'students' | 'instructors' | 'classes', data: object) {
+    return this.http.post(this.base + '/' + resource, data);
+  }
+
+  removeRecord(resource: 'students' | 'instructors' | 'classes' | 'dance-styles', id: number) {
+    const action = resource === 'students' || resource === 'instructors' ? '/archive' : '/remove';
+    return this.http.post(this.base + '/' + resource + '/' + id + action, null);
+  }
+
+  saveSession(data: object, id?: number) {
+    return this.http.post(this.base + '/sessions/' + (id ? id + '/edit' : 'create'), data);
+  }
+
+  getRequests() {
+    return this.http.post<ApiResponse<{
+      id: number; student: {fullName: string; studentNumber: string}; danceClass: {name: string; batchName: string; scheduleSummary: string}
+    }[]>>(this.base + '/my-classes/requests', null).pipe(map(res => res.data));
+  }
+
+  decide(id: number, decision: 'approve' | 'reject') {
+    return this.http.post(this.base + '/my-classes/requests/' + id + '/' + decision, null);
   }
 
   // M3: Instructors
@@ -85,16 +103,32 @@ export class AdminApiService {
     return this.http.post<ApiResponse<any[]>>(`${this.base}/instructors/list`, null).pipe(
       map(res => (res.data || []).map((ins: any) => ({
         id: ins.id,
+        superAdmin: ins.superAdmin === true,
+        promotionAvailable: ins.promotionAvailable === true,
         employeeNumber: ins.instructorCode || ins.employeeNumber || `FAC-${ins.id}`,
         fullName: ins.fullName,
-        email: ins.user?.email || ins.email || 'guru@academy.local',
-        phone: ins.phone || '+91 98765 11000',
-        bio: ins.biography || ins.bio,
-        danceStyles: ins.specialization ? [ins.specialization] : ['Bharatanatyam'],
+        email: ins.email || '',
+        phone: ins.phone || '',
+        biography: ins.biography ?? ins.bio ?? '',
+        specialization: ins.specialization ?? '',
+        qualifications: ins.qualifications ?? '',
+        yearsOfExperience: ins.yearsOfExperience ?? 0,
+        isPublicFeatured: ins.isPublicFeatured === true,
+        danceStyles: ins.specialization ? [ins.specialization] : [],
         status: ins.status || 'ACTIVE',
-        assignedBatchesCount: ins.assignedBatchesCount || 2
+        assignedBatchesCount: ins.assignedBatchesCount ?? null
       })))
     );
+  }
+
+  updateInstructor(id: number, profile: InstructorProfileEdit): Observable<void> {
+    return this.http.post<ApiResponse<void>>(this.base + '/instructors/' + id + '/profile', profile)
+      .pipe(map(() => undefined));
+  }
+
+  setInstructorRole(id: number, superAdmin: boolean): Observable<void> {
+    return this.http.post<ApiResponse<void>>(this.base + '/instructors/' + id + '/role', { superAdmin })
+      .pipe(map(() => undefined));
   }
 
   // M4: Dance Styles
@@ -128,7 +162,7 @@ export class AdminApiService {
         roomNumber: b.venue || 'Studio A',
         schedule: b.scheduleSummary || 'Schedule pending',
         maxCapacity: b.capacity || 20,
-        currentEnrollment: b.currentEnrollment || 15,
+        currentEnrollment: b.currentEnrollment ?? 0,
         status: b.status || 'ACTIVE'
       })))
     );
@@ -283,6 +317,16 @@ export class AdminApiService {
     );
   }
 
+  uploadGallery(file: File, media: GalleryAdminMedia): Observable<GalleryAdminMedia> {
+    const data = new FormData();
+    data.append('file', file);
+    data.append('title', media.title);
+    data.append('altText', media.title);
+    data.append('description', media.description || '');
+    data.append('category', media.category);
+    return this.http.post<ApiResponse<GalleryAdminMedia>>(this.base + '/gallery/upload', data).pipe(map(res => res.data));
+  }
+
   addGalleryItem(item: Partial<GalleryAdminMedia>): Observable<GalleryAdminMedia> {
     return this.http.post<ApiResponse<GalleryAdminMedia>>(`${this.base}/gallery`, item).pipe(
       map(res => res.data)
@@ -422,7 +466,7 @@ export class AdminApiService {
         roomNumber: b.venue || 'Studio A - Nataraja Hall',
         schedule: b.scheduleSummary || 'Schedule pending',
         maxCapacity: b.capacity || 20,
-        currentEnrollment: 18,
+        currentEnrollment: b.currentEnrollment ?? 0,
         status: b.status || 'ACTIVE'
       })))
     );

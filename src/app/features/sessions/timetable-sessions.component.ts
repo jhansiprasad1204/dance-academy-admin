@@ -1,4 +1,4 @@
-import { academyDate } from '../../core/academy-clock';
+import { academyDate, academyInstant } from '../../core/academy-clock';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -16,6 +16,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
           <h1>Class Sessions & Studio Timetable</h1>
           <p class="subtitle">Module 6 — Studio Schedule, Clash Prevention & Bulk Generation Desk</p>
         </div>
+        <button class="btn btn-primary" (click)="openBulkModal(true)">+ Schedule one class</button>
         <button class="btn btn-primary" (click)="openBulkModal()">
           ⚡ Bulk Generate Recurring Sessions
         </button>
@@ -48,7 +49,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
                 <th>Class Cohort & Style</th>
                 <th>Assigned Guru</th>
                 <th>Studio Venue</th>
-                <th>Status</th>
+                <th>Status</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -75,6 +76,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
                     {{ s.status }}
                   </span>
                 </td>
+                <td><button class="btn btn-secondary btn-sm" *ngIf="editable(s)" (click)="openBulkModal(true, s)">Edit</button></td>
               </tr>
             </tbody>
           </table>
@@ -86,8 +88,8 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
         <div class="modal-card" (click)="$event.stopPropagation()">
           <button class="modal-close-btn" (click)="closeBulkModal()">&times;</button>
           <div class="modal-header">
-            <h3>Bulk Generate Class Sessions</h3>
-            <p class="modal-sub">Populate recurring weekly session slots automatically across an academic term.</p>
+            <h3>{{ editing ? 'Edit upcoming session' : single ? 'Schedule one class' : 'Bulk Generate Class Sessions' }}</h3>
+            <p *ngIf="!single" class="modal-sub">Populate recurring weekly session slots automatically across an academic term.</p>
           </div>
 
           <form [formGroup]="bulkForm" (ngSubmit)="onBulkGenerate()" class="modal-form">
@@ -103,10 +105,10 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
 
             <div class="form-row">
               <div class="form-group">
-                <label for="startDate">Term Start Date *</label>
+                <label for="startDate">{{ single ? 'Session date' : 'Term start date' }} *</label>
                 <input id="startDate" type="date" formControlName="startDate" />
               </div>
-              <div class="form-group">
+              <div *ngIf="!single" class="form-group">
                 <label for="endDate">Term End Date *</label>
                 <input id="endDate" type="date" formControlName="endDate" />
               </div>
@@ -131,7 +133,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
             <p role="alert" *ngIf="bulkForm.hasError('interval')">Check the date range and make sure the end time follows the start time.</p>
             <div class="modal-actions">
               <button type="submit" class="btn btn-primary" [disabled]="bulkForm.invalid || generating">
-                <span *ngIf="!generating">⚡ Generate Schedule</span>
+                <span *ngIf="!generating">{{ single ? 'Save session' : 'Generate Schedule' }}</span>
                 <span *ngIf="generating">Generating Slots...</span>
               </button>
               <button type="button" class="btn btn-secondary" (click)="closeBulkModal()">
@@ -191,7 +193,7 @@ export class TimetableSessionsComponent implements OnInit {
     endDate: [academyDate(28), [Validators.required]],
     startTime: ['06:30', [Validators.required]],
     endTime: ['08:00', [Validators.required]],
-    venue: ['Studio A - Nataraja Hall']
+    venue: ['', [Validators.required, Validators.maxLength(100)]]
   });
 
   ngOnInit(): void {
@@ -207,7 +209,18 @@ export class TimetableSessionsComponent implements OnInit {
     });
   }
 
-  openBulkModal(): void {
+  single = false;
+  editing?: ClassSessionAdminItem;
+
+  editable(row: ClassSessionAdminItem) {
+    return row.status === 'SCHEDULED' && Date.parse(academyInstant(row.sessionDate + 'T' + row.startTime)) > Date.now();
+  }
+
+  openBulkModal(single = false, editing?: ClassSessionAdminItem): void {
+    this.single = single;
+    this.editing = editing;
+    if (editing) this.bulkForm.controls['classId'].disable();
+    else this.bulkForm.controls['classId'].enable();
     this.adminApi.getBatches().subscribe({
       next: (b) => {
         this.cdr.markForCheck();
@@ -215,23 +228,41 @@ export class TimetableSessionsComponent implements OnInit {
       }
     });
     const now = Date.now();
-    this.bulkForm.patchValue({ startDate: academyDate(0, now), endDate: academyDate(28, now) });
+    this.bulkForm.reset({
+      classId: editing?.classId ?? null, startDate: editing?.sessionDate ?? academyDate(0, now),
+      endDate: academyDate(28, now), startTime: editing?.startTime.slice(0,5) ?? '06:30',
+      endTime: editing?.endTime.slice(0,5) ?? '08:00', venue: editing?.venue ?? ''
+    });
     this.showBulkModal = true;
   }
 
   closeBulkModal(): void {
-    this.showBulkModal = false;
+    if (!this.generating) this.showBulkModal = false;
   }
 
   onBulkGenerate(): void {
-    if (this.bulkForm.invalid) return;
+    if (this.generating || this.bulkForm.invalid) return;
 
-    const val = this.bulkForm.value;
-    if (val.startDate > val.endDate || val.startTime >= val.endTime) {
+    const val = this.bulkForm.getRawValue();
+    if ((!this.single && val.startDate > val.endDate) || val.startTime >= val.endTime) {
       this.bulkForm.setErrors({ interval: true });
       return;
     }
     this.generating = true;
+    if (this.single) {
+      const {classId, startTime, endTime, venue} = val;
+      this.adminApi.saveSession({classId, startTime, endTime, venue, sessionDate: val.startDate}, this.editing?.id).subscribe({
+        next: () => {
+          this.generating = false;
+          this.notification = this.editing ? 'Session updated.' : 'Session scheduled.';
+          this.closeBulkModal();
+          this.refreshData();
+          this.cdr.markForCheck();
+        },
+        error: () => { this.generating = false; this.cdr.markForCheck(); }
+      });
+      return;
+    }
     const req: BulkGenerateSessionsRequest = {
       classId: val.classId,
       startDate: val.startDate,
@@ -246,7 +277,7 @@ export class TimetableSessionsComponent implements OnInit {
       next: (generated) => {
         this.cdr.markForCheck();
         this.generating = false;
-        this.sessions = [...generated, ...this.sessions];
+        this.refreshData();
         this.notification = `Successfully generated ${generated.length} recurring class sessions.`;
         this.closeBulkModal();
         setTimeout(() => { this.notification = ''; this.cdr.markForCheck(); }, 4000);
