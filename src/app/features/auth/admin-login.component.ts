@@ -1,4 +1,6 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -21,10 +23,16 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
           <p class="subtitle">Operational Console & Instructor Desk</p>
         </div>
 
+        <nav class="auth-options" aria-label="Account access">
+          <button type="button" [class.active]="mode === 'login'" (click)="switchMode('login')" [disabled]="loading">Login</button>
+          <a href="http://localhost:4201/login?mode=register">Register as student</a>
+        </nav>
+        @if (notice) { <p class="notice" role="status">{{ notice }}</p> }
         <div *ngIf="errorMessage" class="alert-box error" role="alert">
           {{ errorMessage }}
         </div>
 
+        @if (mode === 'login') {
         <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="login-form">
           <div class="form-group">
             <label for="email">Staff / Guru Email Address</label>
@@ -56,12 +64,44 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
             </small>
           </div>
 
+          <button type="button" class="text-action" [disabled]="loading" (click)="switchMode('reset')">Forgot password?</button>
           <button type="submit" class="btn btn-primary btn-block" [disabled]="loading">
-            <span *ngIf="!loading">Enter Management Console &rarr;</span>
+            <span *ngIf="!loading">Log in &rarr;</span>
             <span *ngIf="loading">Authenticating Session...</span>
           </button>
         </form>
 
+        } @else {
+          <form class="login-form" [formGroup]="verification" (ngSubmit)="codeSent ? complete() : sendCode()">
+            <h2>{{ mode === 'reset' ? 'Reset password' : 'Register as a student' }}</h2>
+            <div class="form-group">
+              <label for="email">Email address</label>
+              <input id="email" type="email" autocomplete="email" formControlName="email" maxlength="191" [readOnly]="codeSent || loading">
+            </div>
+            @if (codeSent) {
+              <div class="form-group">
+                <label for="code">Six-digit email code</label>
+                <input id="code" formControlName="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+              </div>
+
+              <div class="form-group">
+                <label for="newPassword">{{ mode === 'reset' ? 'New password' : 'Password' }}</label>
+                <input id="newPassword" type="password" formControlName="newPassword" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters">
+              </div>
+              <div class="form-group">
+                <label for="confirm">Confirm password</label>
+                <input id="confirm" type="password" formControlName="confirm" autocomplete="new-password" maxlength="72">
+              </div>
+              <div class="code-options">
+                <button type="button" class="text-action" [disabled]="loading" (click)="switchMode(mode)">Change email</button>
+                <button type="button" class="text-action" [disabled]="loading" (click)="sendCode()">Resend code</button>
+              </div>
+            }
+            <button class="btn btn-primary btn-block" type="submit" [disabled]="loading">
+              {{ loading ? 'Please wait...' : !codeSent ? 'Send verification code' : mode === 'reset' ? 'Reset password' : 'Create student account' }}
+            </button>
+          </form>
+        }
         <div class="card-footer">
           <a href="http://localhost:4200" class="back-link">&larr; Return to Academy Public Site</a>
         </div>
@@ -136,6 +176,19 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
     }
 
     /* Role Quick Selector */
+    .auth-options {
+      display: flex; background: #f3e9dc; border-radius: 10px; padding: .25rem; margin-bottom: 1.25rem;
+      a, button { flex: 1; text-align: center; background: transparent; font: inherit; font-size: .9rem;
+        padding: .65rem .25rem; cursor: pointer; border: 0; border-radius: 7px; color: #4a0e17; font-weight: 650; }
+      .active { background: #4a0e17; color: white; }
+    }
+    .login-form h2 { font-size: 1.2rem; color: #4a0e17; }
+    .notice { margin: 0 0 1rem; color: #14532d; font-size: .9rem; }
+    .code-options { display: flex; justify-content: space-between; }
+    .text-action {
+      align-self: flex-end; background: transparent; border: none; color: #751b29;
+      cursor: pointer; font: inherit; font-size: .9rem; text-decoration: underline;
+    }
     .login-form {
       display: flex;
       flex-direction: column;
@@ -207,6 +260,99 @@ export class AdminLoginComponent {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
+  private readonly http = inject(HttpClient);
+  private readonly endpoint = environment.apiBaseUrl + '/auth/';
+  mode: 'login' | 'register' | 'reset' = 'login';
+  codeSent = false;
+  notice = '';
+  readonly verification = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    code: ['', [Validators.required, Validators.pattern(/^[0-9]{6}$/)]],
+    newPassword: ['', [Validators.required, Validators.minLength(8)]],
+    confirm: ['', Validators.required]
+  });
+
+  switchMode(mode: 'login' | 'register' | 'reset') {
+    if (this.loading) return;
+    const email = this.mode === 'login' ? this.loginForm.value.email : this.verification.controls.email.value;
+    this.loginForm.reset({email, password: ''});
+    this.verification.reset({email});
+    this.mode = mode;
+    this.codeSent = false;
+    this.errorMessage = this.notice = '';
+  }
+
+  sendCode() {
+    if (this.loading) return;
+    const email = this.verification.controls.email;
+    email.setValue(email.value.trim());
+    if (email.invalid) {
+      this.errorMessage = 'Enter a valid email address.';
+      return;
+    }
+    this.loading = true;
+    this.errorMessage = '';
+    const path = 'forgot-password';
+    this.http.post(this.endpoint + path, {email: email.value}).subscribe({
+      next: () => {
+        this.loading = false;
+        this.codeSent = true;
+        this.verification.controls.code.reset();
+        this.notice = this.mode === 'reset'
+          ? 'If your account is active, check your email for a code. It expires in 10 minutes.'
+          : 'Check your email for a code valid for 10 minutes. Already registered? Log in instead.';
+        this.changeDetector.markForCheck();
+      },
+      error: err => this.verificationFailed(err.status, true, err.error?.detail)
+    });
+  }
+
+  complete() {
+    if (this.loading) return;
+    const {email, code, newPassword, confirm} = this.verification.getRawValue();
+    if (this.verification.invalid || !newPassword.trim()) {
+      this.errorMessage = 'Complete all fields with a six-digit code and a password of at least 8 characters.';
+      return;
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      this.errorMessage = 'Use a shorter password (maximum 72 bytes).';
+      return;
+    }
+    if (confirm !== newPassword) {
+      this.errorMessage = 'The passwords do not match.';
+      return;
+    }
+    this.loading = true;
+    this.errorMessage = '';
+    const request = this.http.post(this.endpoint + 'reset-password', {email, code, newPassword});
+    request.subscribe({
+      next: () => {
+        this.loading = false;
+        const registered = this.mode === 'register';
+        this.switchMode('login');
+        this.notice = registered ? 'Student account created. Log in to continue.' : 'Password reset. Log in with your new password.';
+        this.changeDetector.markForCheck();
+      },
+      error: err => this.verificationFailed(err.status, false)
+    });
+  }
+
+  private verificationFailed(status: number, sending: boolean, detail?: string) {
+    this.loading = false;
+    if (sending && !this.codeSent) this.notice = '';
+    this.errorMessage = sending && status === 422
+      ? (this.mode === 'reset'
+        ? 'Demo addresses cannot receive email. Ask the academy to change your login to a real email address.'
+        : 'Use a real email address where you can receive the verification code.')
+      : sending && status === 503 && detail?.startsWith('The academy has not configured')
+      ? 'The academy has not set up outgoing email yet. Please contact the academy.'
+      : status === 429
+      ? (sending ? 'Wait a minute before resending. Up to 3 codes every 15 minutes.' : 'Too many attempts. Try again in 15 minutes.')
+      : status === 400 ? 'Check your details and use the latest six-digit code before it expires.'
+      : 'Email verification is unavailable. Contact the academy or try again later.';
+    this.changeDetector.markForCheck();
+  }
+
   loading = false;
   errorMessage = '';
 
@@ -244,6 +390,8 @@ export class AdminLoginComponent {
           this.errorMessage = err.message;
         } else if (err.status === 401 || err.status === 400) {
           this.errorMessage = 'Invalid email or password.';
+        } else if (err.status === 429) {
+          this.errorMessage = 'Too many attempts. Try again in 15 minutes or reset your password.';
         } else if (err.status === 403) {
           this.errorMessage = 'This account cannot sign in. Contact the academy.';
         } else {
