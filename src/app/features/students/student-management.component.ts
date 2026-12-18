@@ -1,5 +1,6 @@
+import { EnrollmentRequestsComponent } from '../../shared/enrollment-requests.component';
 import { CreateRecordComponent, RemoveRecordComponent } from '../../shared/record-actions.component';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, viewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminApiService } from '../../core/services/admin-api.service';
@@ -8,7 +9,7 @@ import { StudentAdminItem } from '../../core/models/admin.models';
 @Component({
   selector: 'app-student-management',
   standalone: true,
-  imports: [CreateRecordComponent, RemoveRecordComponent, CommonModule, FormsModule],
+  imports: [EnrollmentRequestsComponent, CreateRecordComponent, RemoveRecordComponent, CommonModule, FormsModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
@@ -18,6 +19,8 @@ import { StudentAdminItem } from '../../core/models/admin.models';
         </div>
         <app-create-record resource="students" label="student" (saved)="refreshData()"/>
       </div>
+
+      <app-enrollment-requests [all]="true" (decided)="refreshData()"/>
 
       <div *ngIf="notification()" class="alert-box success" role="status">
         {{ notification() }}
@@ -330,7 +333,10 @@ export class StudentManagementComponent implements OnInit {
     this.refreshData();
   }
 
+  private readonly queue = viewChild(EnrollmentRequestsComponent);
+
   refreshData(): void {
+    this.queue()?.requests.reload();
     this.loadFailed.set(false);
     this.adminApi.getStudents().subscribe({
       next: data => this.students.set(data),

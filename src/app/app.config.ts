@@ -1,3 +1,4 @@
+import { showDialog } from './shared/dialog';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { tap } from 'rxjs';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
@@ -12,7 +13,7 @@ const showAdminError: HttpInterceptorFn = (request, next) => next(request).pipe(
     const problem = error.error;
     const message = error.status === 504 ? 'The service timed out. Refresh data to verify the change before retrying.'
       : problem?.detail || problem?.message || problem?.title || 'Could not complete this action.';
-    window.alert(message);
+    void showDialog(error.status === 409 ? 'Conflict' : 'Action unavailable', message);
   } })
 );
 

@@ -243,3 +243,18 @@ a {
   fieldset { border: 1px solid #c6bcb9; border-radius: 6px; padding: .7rem; }
   footer { justify-content: end; }
 }
+
+.academy-dialog {
+  margin: auto; width: min(92vw, 26rem); border: 0; border-radius: 14px;
+  padding: 1.5rem; color: #36151a; box-shadow: 0 18px 60px #21030944;
+  &::backdrop { background: #1b0b11a6; }
+  h2 { font-size: 1.2rem; }
+  p { margin: .85rem 0; line-height: 1.5; overflow-wrap: anywhere; }
+  textarea { display: block; width: 100%; min-height: 6rem; font: inherit; padding: .6rem; }
+  footer { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+  button { cursor: pointer; padding: .5rem .9rem; border: 1px solid #ccc; border-radius: 6px; }
+  .btn-primary { background: #641426; color: white; }
+}
+
+.password-entry { display:block; position:relative; width:100%; }
+.password-entry input { width:100%; box-sizing:border-box; padding-right:2.75rem !important; }

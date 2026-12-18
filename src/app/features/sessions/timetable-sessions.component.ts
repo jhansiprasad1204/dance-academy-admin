@@ -34,6 +34,7 @@ import { ClassSessionAdminItem, BatchAdminItem, BulkGenerateSessionsRequest } fr
             <option value="ALL">All Session Statuses</option>
             <option value="SCHEDULED">Scheduled Only</option>
             <option value="RESCHEDULED">Rescheduled</option>
+            <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
           </select>
         </div>

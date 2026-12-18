@@ -1,3 +1,4 @@
+import { PasswordToggleComponent } from '../../shared/password-toggle.component';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -9,7 +10,7 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
 @Component({
   selector: 'app-admin-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [PasswordToggleComponent, CommonModule, ReactiveFormsModule],
   template: `
     <div class="login-wrapper">
       <div class="login-card">
@@ -51,14 +52,14 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
 
           <div class="form-group">
             <label for="password">Password</label>
-            <input
+            <span class="password-entry"><input #passwordField1
               id="password"
               type="password"
               formControlName="password"
               placeholder="••••••••••••"
               [class.invalid]="isFieldInvalid('password')"
               autocomplete="current-password"
-            />
+            /><app-password-toggle [field]="passwordField1"/></span>
             <small *ngIf="isFieldInvalid('password')" class="field-error">
               Password is required.
             </small>
@@ -72,33 +73,37 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
         </form>
 
         } @else {
-          <form class="login-form" [formGroup]="verification" (ngSubmit)="codeSent ? complete() : sendCode()">
-            <h2>{{ mode === 'reset' ? 'Reset password' : 'Register as a student' }}</h2>
+          <form class="login-form" [formGroup]="verification" (ngSubmit)="submitVerification()">
+            <h2>{{ mode === 'register' ? 'Register as a student' : !codeSent ? 'Reset password' : !resetToken ? 'Verify your email' : 'Choose a new password' }}</h2>
             <div class="form-group">
               <label for="email">Email address</label>
               <input id="email" type="email" autocomplete="email" formControlName="email" maxlength="191" [readOnly]="codeSent || loading">
             </div>
-            @if (codeSent) {
+            @if (codeSent && !resetToken) {
               <div class="form-group">
                 <label for="code">Six-digit email code</label>
-                <input id="code" formControlName="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+                <input id="code" formControlName="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" [readOnly]="loading">
               </div>
+            }
+            @if (codeSent && (mode === 'register' || resetToken)) {
 
               <div class="form-group">
                 <label for="newPassword">{{ mode === 'reset' ? 'New password' : 'Password' }}</label>
-                <input id="newPassword" type="password" formControlName="newPassword" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters">
+                <span class="password-entry"><input #passwordField2 id="newPassword" type="password" formControlName="newPassword" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"><app-password-toggle [field]="passwordField2"/></span>
               </div>
               <div class="form-group">
                 <label for="confirm">Confirm password</label>
-                <input id="confirm" type="password" formControlName="confirm" autocomplete="new-password" maxlength="72">
+                <span class="password-entry"><input #passwordField3 id="confirm" type="password" formControlName="confirm" autocomplete="new-password" maxlength="72"><app-password-toggle [field]="passwordField3"/></span>
               </div>
+            }
+            @if (codeSent && !resetToken) {
               <div class="code-options">
                 <button type="button" class="text-action" [disabled]="loading" (click)="switchMode(mode)">Change email</button>
                 <button type="button" class="text-action" [disabled]="loading" (click)="sendCode()">Resend code</button>
               </div>
             }
             <button class="btn btn-primary btn-block" type="submit" [disabled]="loading">
-              {{ loading ? 'Please wait...' : !codeSent ? 'Send verification code' : mode === 'reset' ? 'Reset password' : 'Create student account' }}
+              {{ loading ? 'Please wait...' : !codeSent ? 'Send verification code' : mode === 'register' ? 'Create student account' : !resetToken ? 'Verify OTP' : 'Reset password' }}
             </button>
           </form>
         }
@@ -264,6 +269,7 @@ export class AdminLoginComponent {
   private readonly endpoint = environment.apiBaseUrl + '/auth/';
   mode: 'login' | 'register' | 'reset' = 'login';
   codeSent = false;
+  protected resetToken = '';
   notice = '';
   readonly verification = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -279,11 +285,42 @@ export class AdminLoginComponent {
     this.verification.reset({email});
     this.mode = mode;
     this.codeSent = false;
+    this.resetToken = '';
+    this.verification.controls.code.enable();
     this.errorMessage = this.notice = '';
   }
 
-  sendCode() {
+  submitVerification() {
     if (this.loading) return;
+    if (!this.codeSent) return this.sendCode();
+    if (this.mode === 'reset' && !this.resetToken) return this.verifyResetCode();
+    this.complete();
+  }
+
+  private verifyResetCode() {
+    const { email, code } = this.verification.controls;
+    if (email.invalid || code.invalid) {
+      this.errorMessage = 'Enter the six-digit code from your email.';
+      return;
+    }
+    this.loading = true;
+    this.errorMessage = '';
+    this.http.post<{data: {resetToken: string}}>(this.endpoint + 'verify-reset-code',
+      {email: email.value, code: code.value}).subscribe({
+      next: response => {
+        this.resetToken = response.data.resetToken;
+        code.reset();
+        code.disable();
+        this.loading = false;
+        this.notice = 'Email verified. Enter your new password within 5 minutes.';
+        this.changeDetector.markForCheck();
+      },
+      error: err => this.verificationFailed(err.status, false)
+    });
+  }
+
+  sendCode() {
+    if (this.loading || this.resetToken) return;
     const email = this.verification.controls.email;
     email.setValue(email.value.trim());
     if (email.invalid) {
@@ -307,11 +344,13 @@ export class AdminLoginComponent {
     });
   }
 
-  complete() {
-    if (this.loading) return;
+  private complete() {
+    if (this.loading || (this.mode === 'reset' && !this.resetToken)) return;
     const {email, code, newPassword, confirm} = this.verification.getRawValue();
     if (this.verification.invalid || !newPassword.trim()) {
-      this.errorMessage = 'Complete all fields with a six-digit code and a password of at least 8 characters.';
+      this.errorMessage = this.mode === 'reset'
+        ? 'Enter and confirm a password of at least 8 characters.'
+        : 'Complete all fields with a six-digit code and a password of at least 8 characters.';
       return;
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
@@ -324,7 +363,7 @@ export class AdminLoginComponent {
     }
     this.loading = true;
     this.errorMessage = '';
-    const request = this.http.post(this.endpoint + 'reset-password', {email, code, newPassword});
+    const request = this.http.post(this.endpoint + 'reset-password', {email, resetToken: this.resetToken, newPassword});
     request.subscribe({
       next: () => {
         this.loading = false;
@@ -339,6 +378,13 @@ export class AdminLoginComponent {
 
   private verificationFailed(status: number, sending: boolean, detail?: string) {
     this.loading = false;
+    if (!sending && this.resetToken && (status === 400 || status === 429)) {
+      this.switchMode('reset');
+      this.errorMessage = status === 429 ? 'Too many attempts. Try again in 15 minutes.'
+        : 'Your verification has expired. Request a new code to continue.';
+      this.changeDetector.markForCheck();
+      return;
+    }
     if (sending && !this.codeSent) this.notice = '';
     this.errorMessage = sending && status === 422
       ? (this.mode === 'reset'

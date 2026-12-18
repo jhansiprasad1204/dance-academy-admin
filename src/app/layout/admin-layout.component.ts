@@ -1,3 +1,4 @@
+import { AccountAvatarComponent } from '../shared/account-avatar.component';
 import { AcademyClock } from "../core/academy-clock";
 import { Component, inject, signal } from "@angular/core";
 import { CommonModule } from "@angular/common";
@@ -7,7 +8,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
 @Component({
   selector: "app-admin-layout",
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [AccountAvatarComponent, CommonModule, RouterModule],
   template: `
     <div class="admin-shell">
       <!-- Collapsible Sidebar -->
@@ -30,7 +31,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
         </div>
 
         <div class="user-badge-bar">
-          <div class="user-avatar">{{ userInitials }}</div>
+          <app-account-avatar [initials]="userInitials"/>
           <div class="user-info">
             <strong class="user-name">{{ currentUser?.fullName }}</strong>
             <span
@@ -124,7 +125,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
               <span>M5: Class Batches</span>
             </a>
 
-            <div class="nav-heading">OPERATIONS & CMS</div>
+            <div class="nav-heading">STUDENT PORTAL</div>
 
             <a
               routerLink="/sessions"
@@ -153,6 +154,16 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
               <span>M8: Certificates</span>
             </a>
 
+            <a
+              routerLink="/reports"
+              routerLinkActive="active"
+              (click)="closeOnMobile()"
+            >
+              <span class="icon">📈</span>
+              <span>M15: Attendance Reports (CSV)</span>
+            </a>
+
+            <div class="nav-heading">PUBLIC WEBSITE</div>
             <a
               routerLink="/events-admin"
               routerLinkActive="active"
@@ -213,14 +224,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
               <span>M14: Users & Roles</span>
             </a>
 
-            <a
-              routerLink="/reports"
-              routerLinkActive="active"
-              (click)="closeOnMobile()"
-            >
-              <span class="icon">📈</span>
-              <span>M15: Attendance Reports (CSV)</span>
-            </a>
+            
 
             <a
               *ngIf="isSuperAdmin"
@@ -235,6 +239,11 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
         </nav>
 
         <div class="sidebar-footer">
+          @if (activePage()?.refreshData) {
+            <button type="button" class="sidebar-refresh" (click)="activePage()?.refreshData?.()" aria-label="Refresh data">
+              <span aria-hidden="true">&#8635;</span> Refresh data
+            </button>
+          }
           <button class="logout-btn" (click)="logout()">
             <span>🚪</span>
             <span>Sign Out</span>
@@ -284,21 +293,7 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
             >
               🎓 Student Portal
             </a>
-            @if (activePage()?.refreshData) {
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                (click)="activePage()?.refreshData?.()"
-                title="Refresh data"
-                aria-label="Refresh data"
-              >
-                <span aria-hidden="true">&#8635;</span>
-                <span class="refresh-label">Refresh data</span>
-              </button>
-            }
-            <button class="btn btn-secondary btn-sm" (click)="logout()">
-              Sign Out
-            </button>
+            
           </div>
         </header>
 
@@ -499,7 +494,12 @@ import { AdminAuthService } from "../core/auth/admin-auth.service";
         }
       }
 
-      .sidebar-footer {
+      .sidebar-refresh {
+      width:100%; padding:.55rem; margin-bottom:.45rem; border-radius:6px;
+      border:1px solid #ffffff40; background:transparent; color:inherit; cursor:pointer;
+    }
+    .sidebar-refresh:hover { background:#ffffff16; }
+    .sidebar-footer {
         padding: 0.75rem;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
 

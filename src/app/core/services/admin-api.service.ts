@@ -88,14 +88,14 @@ export class AdminApiService {
     return this.http.post(this.base + '/sessions/' + (id ? id + '/edit' : 'create'), data);
   }
 
-  getRequests() {
+  getRequests(all = false) {
     return this.http.post<ApiResponse<{
       id: number; student: {fullName: string; studentNumber: string}; danceClass: {name: string; batchName: string; scheduleSummary: string}
-    }[]>>(this.base + '/my-classes/requests', null).pipe(map(res => res.data));
+    }[]>>(this.base + '/my-classes/requests' + (all ? '/all' : ''), null).pipe(map(res => res.data));
   }
 
-  decide(id: number, decision: 'approve' | 'reject') {
-    return this.http.post(this.base + '/my-classes/requests/' + id + '/' + decision, null);
+  decide(id: number, decision: 'approve' | 'reject', reason?: string) {
+    return this.http.post(this.base + '/my-classes/requests/' + id + '/' + decision, reason ? { reason } : null);
   }
 
   // M3: Instructors

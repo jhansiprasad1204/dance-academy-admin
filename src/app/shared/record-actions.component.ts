@@ -1,3 +1,5 @@
+import { PasswordToggleComponent } from './password-toggle.component';
+import { showDialog } from './dialog';
 import { Component, inject, input, output, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { AdminApiService } from '../core/services/admin-api.service';
@@ -6,7 +8,7 @@ import { DanceStyleAdminItem, InstructorAdminItem } from '../core/models/admin.m
 @Component({
   selector: 'app-create-record',
   standalone: true,
-  imports: [FormsModule],
+  imports: [PasswordToggleComponent, FormsModule],
   template: `
     <button type="button" class="btn btn-primary" (click)="open(dialog, form)">+ Add {{ label() }}</button>
     <dialog #dialog class="record-dialog" (cancel)="saving() && $event.preventDefault()">
@@ -39,7 +41,7 @@ import { DanceStyleAdminItem, InstructorAdminItem } from '../core/models/admin.m
         } @else {
           <label>Full name<input name="fullName" ngModel required maxlength="150"></label>
           <label>Email<input name="email" ngModel type="email" email required maxlength="191"></label>
-          <label>Initial password<input name="password" ngModel autocomplete="new-password" type="password" required minlength="8" maxlength="128" placeholder="At least 8 characters"></label>
+          <label>Initial password<span class="password-entry"><input #passwordField1 name="password" ngModel autocomplete="new-password" type="password" required minlength="8" maxlength="128" placeholder="At least 8 characters"><app-password-toggle [field]="passwordField1"/></span></label>
           @if (resource() === 'students') {
             <label>Phone<input name="phone" ngModel type="tel" required maxlength="32"></label>
           } @else {
@@ -79,7 +81,7 @@ export class CreateRecordComponent {
     const data = {...form.value};
     if (this.resource() === 'classes') {
       const days = this.days.filter(day => data[day]);
-      if (!days.length || data.start >= data.end) return alert('Select class days and a valid time range.');
+      if (!days.length || data.start >= data.end) return void showDialog('Invalid schedule', 'Select class days and a valid time range.');
       const minutes = (t: string) => Number(t.slice(0,2)) * 60 + Number(t.slice(3));
       data.durationMinutes = minutes(data.end) - minutes(data.start);
       data.scheduleSummary = days.join(' & ') + ' ' + data.start + ' - ' + data.end;
@@ -99,7 +101,10 @@ export class CreateRecordComponent {
   standalone: true,
   template: `
     <button type="button" class="btn btn-secondary btn-sm" [disabled]="saving()"
-      [attr.aria-label]="action() + ' ' + name()" [title]="action() + ' ' + name()" (click)="remove()">&#128465; {{ action() }}</button>
+      [attr.aria-label]="action() + ' ' + name()" [title]="action() + ' ' + name()" (click)="remove()">
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#c01826" stroke-width="2" stroke-linecap="round">
+        <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+      </svg> {{ action() }}</button>
   `
 })
 export class RemoveRecordComponent {
@@ -114,9 +119,9 @@ export class RemoveRecordComponent {
     return this.resource() === 'students' || this.resource() === 'instructors' ? 'Archive' : 'Delete';
   }
 
-  remove() {
+  async remove() {
     const note = this.action() === 'Archive' ? ' Access will be disabled and history retained.' : '';
-    if (!confirm(this.action() + ' ' + this.name() + '?' + note)) return;
+    if (await showDialog(this.action() + ' ' + this.name() + '?', note || 'This action cannot be undone.', this.action()) === null) return;
     this.saving.set(true);
     this.api.removeRecord(this.resource(), this.recordId()).subscribe({
       next: () => { this.saving.set(false); this.removed.emit(); },

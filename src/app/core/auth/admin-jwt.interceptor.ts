@@ -9,7 +9,7 @@ export const adminJwtInterceptor: HttpInterceptorFn = (req, next) => {
   const target = new URL(req.url, document.baseURI);
   if (target.origin !== api.origin || !target.pathname.startsWith(api.pathname)) return next(req);
   const path = target.pathname.slice(api.pathname.length);
-  if (!path.startsWith('admin/') && !['auth/me', 'auth/change-password', 'auth/logout'].includes(path)) {
+  if (!path.startsWith('admin/') && !['auth/avatar/read', 'auth/avatar', 'auth/me', 'auth/change-password', 'auth/logout'].includes(path)) {
     return next(req);
   }
 

@@ -1,3 +1,4 @@
+import { PasswordToggleComponent } from '../../shared/password-toggle.component';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -7,7 +8,7 @@ import { UserAdminItem, ProvisionUserRequest } from '../../core/models/admin.mod
 @Component({
   selector: 'app-users-admin',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [PasswordToggleComponent, CommonModule, ReactiveFormsModule],
   template: `
     <div class="mgmt-container">
       <div class="page-header">
@@ -179,12 +180,12 @@ import { UserAdminItem, ProvisionUserRequest } from '../../core/models/admin.mod
 
             <div class="form-group">
               <label>Password * (Minimum 8 characters)</label>
-              <input
+              <span class="password-entry"><input #passwordField1
                 type="password"
                 class="form-control"
                 formControlName="password"
                 placeholder="Temporary secure password"
-              />
+              /><app-password-toggle [field]="passwordField1"/></span>
               <span class="error-msg" *ngIf="provisionForm.get('password')?.touched && provisionForm.get('password')?.invalid">
                 Password must be at least 8 characters.
               </span>
