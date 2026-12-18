@@ -102,9 +102,14 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
                 <button type="button" class="text-action" [disabled]="loading" (click)="sendCode()">Resend code</button>
               </div>
             }
-            <button class="btn btn-primary btn-block" type="submit" [disabled]="loading">
-              {{ loading ? 'Please wait...' : !codeSent ? 'Send verification code' : mode === 'register' ? 'Create student account' : !resetToken ? 'Verify OTP' : 'Reset password' }}
-            </button>
+            <div class="verification-actions">
+              @if (mode === 'reset' && resetToken) {
+                <button class="btn btn-secondary btn-block" type="button" [disabled]="loading" (click)="switchMode('login')">Cancel</button>
+              }
+              <button class="btn btn-primary btn-block" type="submit" [disabled]="loading">
+                {{ loading ? 'Please wait...' : !codeSent ? 'Send verification code' : mode === 'register' ? 'Create student account' : !resetToken ? 'Verify OTP' : 'Reset password' }}
+              </button>
+            </div>
           </form>
         }
         <div class="card-footer">
@@ -234,6 +239,16 @@ import { AdminAuthService } from '../../core/auth/admin-auth.service';
         color: #dc2626;
         font-size: 0.75rem;
       }
+    }
+
+    .verification-actions {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    .verification-actions .btn-secondary {
+      width: auto;
+      flex-shrink: 0;
     }
 
     .btn-block {
